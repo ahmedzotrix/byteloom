@@ -1,0 +1,237 @@
+import { useRef } from 'react';
+import {
+  Check,
+  Download,
+  Github,
+  Globe,
+  Layers,
+  Moon,
+  Play,
+  Share2,
+  ShieldCheck,
+  Sliders,
+  Sun,
+  Upload,
+} from 'lucide-react';
+import { BUILTIN_RECIPES } from '../engine/recipes';
+import type { Locale, ThemeMode } from '../engine/types';
+import { UI_COPY } from '../i18n/translations';
+
+interface TopBarProps {
+  locale: Locale;
+  theme: ThemeMode;
+  activeRecipeId: string;
+  isRunning: boolean;
+  copiedLink: boolean;
+  onSelectRecipe: (recipeId: string) => void;
+  onRunPipeline: () => void;
+  onShareLink: () => void;
+  onExportJson: () => void;
+  onImportJson: (text: string) => void;
+  onToggleTheme: () => void;
+  onToggleLocale: () => void;
+  onToggleMobilePalette: () => void;
+  onToggleMobileInspector: () => void;
+}
+
+export function TopBar({
+  locale,
+  theme,
+  activeRecipeId,
+  isRunning,
+  copiedLink,
+  onSelectRecipe,
+  onRunPipeline,
+  onShareLink,
+  onExportJson,
+  onImportJson,
+  onToggleTheme,
+  onToggleLocale,
+  onToggleMobilePalette,
+  onToggleMobileInspector,
+}: TopBarProps) {
+  const t = UI_COPY[locale];
+  const importRef = useRef<HTMLInputElement>(null);
+
+  return (
+    <header className="bl-topbar">
+      {/* Start Cluster: Brand + Recipe Switcher */}
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0 w-full sm:w-auto sm:flex-1">
+        <div className="flex items-center gap-2 shrink-0">
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 64 64"
+            fill="none"
+            aria-hidden="true"
+            className="shrink-0"
+          >
+            <rect width="64" height="64" rx="12" fill="#25272B" />
+            <path
+              d="M16 20H30C35.5 20 39 23.2 39 28C39 32.8 35.5 36 30 36H22"
+              stroke="#F5F4F0"
+              strokeWidth="4.8"
+              strokeLinecap="round"
+            />
+            <path
+              d="M22 36H34C40 36 44 39.5 44 45C44 48 42.5 50 40 51"
+              stroke="#F5F4F0"
+              strokeWidth="4.8"
+              strokeLinecap="round"
+            />
+            <circle cx="16" cy="20" r="5" fill="#D64B24" />
+            <circle cx="48" cy="20" r="4.5" fill="#60A5FA" />
+            <circle cx="48" cy="44" r="4.5" fill="#4ADE80" />
+            <path d="M35 36C41 36 43 44 48 44" stroke="#D64B24" strokeWidth="3.8" strokeLinecap="round" />
+          </svg>
+          <div className="flex items-baseline gap-2">
+            <h1 className="text-[15px] font-semibold tracking-tight text-[var(--header-ink)] m-0 leading-none">
+              ByteLoom
+            </h1>
+            <span className="hidden xl:inline text-[11px] text-[var(--header-muted)] leading-none">
+              {t.brandTagline}
+            </span>
+          </div>
+        </div>
+
+        <div className="h-5 w-px bg-[var(--header-border)] shrink-0 bl-hide-sm" aria-hidden="true" />
+
+        <label className="flex items-center flex-1 sm:flex-initial min-w-0">
+          <span className="sr-only">{t.recipes}</span>
+          <select
+            aria-label={t.recipes}
+            value={activeRecipeId}
+            onChange={(e) => onSelectRecipe(e.target.value)}
+            className="h-8 w-full min-w-0 sm:w-[240px] rounded-md border border-[var(--header-border)] bg-[var(--header-surface)] px-2 sm:px-2.5 text-[12px] sm:text-[12.5px] font-medium text-[var(--header-ink)] cursor-pointer hover:border-[#4B4F58] transition-colors truncate"
+          >
+            {BUILTIN_RECIPES.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name[locale]}
+              </option>
+            ))}
+            {activeRecipeId === 'custom' && (
+              <option value="custom">
+                {locale === 'ar' ? 'وصفة مخصصة' : 'Custom Pipeline'}
+              </option>
+            )}
+          </select>
+        </label>
+
+        <button
+          type="button"
+          onClick={onRunPipeline}
+          disabled={isRunning}
+          className="h-8 px-2.5 sm:px-3.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-60 text-[var(--accent-ink)] text-[12px] sm:text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+        >
+          <Play size={13} fill="currentColor" aria-hidden="true" />
+          <span>{isRunning ? t.running : t.runPipeline}</span>
+        </button>
+      </div>
+
+      {/* End Cluster: Privacy Badge + Share/JSON + Theme/Lang + Mobile Drawers */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        <div
+          className="hidden lg:inline-flex items-center gap-1.5 h-7 px-2.5 rounded border border-[var(--header-border)] bg-[var(--header-surface)] text-[11px] font-medium text-[#86EFAC] mono"
+          title={t.privacyBadge}
+        >
+          <ShieldCheck size={13} aria-hidden="true" />
+          <span>{t.privacyBadge}</span>
+        </div>
+
+        <button
+          type="button"
+          onClick={onShareLink}
+          className="h-8 px-2.5 rounded-md border border-[var(--header-border)] bg-[var(--header-surface)] hover:bg-[#31343A] text-[var(--header-ink)] text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          title={t.shareRecipe}
+        >
+          {copiedLink ? <Check size={13} className="text-[#4ADE80]" /> : <Share2 size={13} />}
+          <span className="hidden md:inline">{copiedLink ? t.copiedLink : t.shareRecipe}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onExportJson}
+          className="h-8 w-8 rounded-md border border-[var(--header-border)] bg-[var(--header-surface)] hover:bg-[#31343A] text-[var(--header-ink)] inline-flex items-center justify-center cursor-pointer transition-colors bl-hide-sm"
+          title={t.exportJson}
+          aria-label={t.exportJson}
+        >
+          <Download size={14} />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => importRef.current?.click()}
+          className="h-8 w-8 rounded-md border border-[var(--header-border)] bg-[var(--header-surface)] hover:bg-[#31343A] text-[var(--header-ink)] inline-flex items-center justify-center cursor-pointer transition-colors bl-hide-sm"
+          title={t.importJson}
+          aria-label={t.importJson}
+        >
+          <Upload size={14} />
+        </button>
+        <input
+          ref={importRef}
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const text = await file.text();
+            onImportJson(text);
+            e.target.value = '';
+          }}
+        />
+
+        <div className="h-5 w-px bg-[var(--header-border)] mx-0.5 bl-hide-sm" aria-hidden="true" />
+
+        <button
+          type="button"
+          onClick={onToggleLocale}
+          className="h-8 px-2.5 rounded-md border border-[var(--header-border)] bg-[var(--header-surface)] hover:bg-[#31343A] text-[var(--header-ink)] text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          aria-label={t.switchLang}
+        >
+          <Globe size={13} aria-hidden="true" />
+          <span>{t.switchLang}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          className="h-8 w-8 rounded-md border border-[var(--header-border)] bg-[var(--header-surface)] hover:bg-[#31343A] text-[var(--header-ink)] inline-flex items-center justify-center cursor-pointer transition-colors"
+          title={theme === 'light' ? t.switchThemeDark : t.switchThemeLight}
+          aria-label={theme === 'light' ? t.switchThemeDark : t.switchThemeLight}
+        >
+          {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
+        </button>
+
+        <a
+          href="https://github.com/zotrixhexawi-sudo/byteloom"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="h-8 w-8 rounded-md border border-[var(--header-border)] bg-[var(--header-surface)] hover:bg-[#31343A] text-[var(--header-ink)] inline-flex items-center justify-center transition-colors bl-hide-sm"
+          title={t.openGitHub}
+          aria-label={t.openGitHub}
+        >
+          <Github size={14} />
+        </a>
+
+        {/* Responsive Drawer Toggles (<1080px) */}
+        <button
+          type="button"
+          onClick={onToggleMobilePalette}
+          className="lg:hidden h-8 px-2 rounded-md border border-[var(--header-border)] bg-[var(--header-surface)] text-[var(--header-ink)] text-[11.5px] font-medium inline-flex items-center gap-1 cursor-pointer"
+        >
+          <Layers size={13} />
+          <span>{t.mobileNodesBtn}</span>
+        </button>
+        <button
+          type="button"
+          onClick={onToggleMobileInspector}
+          className="lg:hidden h-8 px-2 rounded-md border border-[var(--header-border)] bg-[var(--header-surface)] text-[var(--header-ink)] text-[11.5px] font-medium inline-flex items-center gap-1 cursor-pointer"
+        >
+          <Sliders size={13} />
+          <span>{t.mobileInspectorBtn}</span>
+        </button>
+      </div>
+    </header>
+  );
+}
