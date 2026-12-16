@@ -216,7 +216,7 @@ describe('ByteLoom v2.0 Engine — 30 Local Client-Side Nodes', () => {
       id: 'u1',
       name: 'links.txt',
       mimeType: 'text/plain',
-      bytes: enc.encode('https://github.com/zotrixhexawi-sudo/byteloom\nhttps://example.org'),
+      bytes: enc.encode('https://github.com/ahmedzotrix/byteloom\nhttps://example.org'),
       originalSize: 64,
     };
     const qrRes = await runPipeline(

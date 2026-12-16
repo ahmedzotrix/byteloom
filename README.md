@@ -5,7 +5,7 @@
 <br />
 <br />
 
-[![Live Demo](https://img.shields.io/badge/Launch_Live_Demo-C8401B?style=for-the-badge&logo=googlechrome&logoColor=white)](https://zotrixhexawi-sudo.github.io/byteloom/)
+[![Live Demo](https://img.shields.io/badge/Launch_Live_Demo-C8401B?style=for-the-badge&logo=googlechrome&logoColor=white)](https://ahmedzotrix.github.io/byteloom/)
 [![100% Local](https://img.shields.io/badge/100%25_Local-0_B_Uploaded-166534?style=for-the-badge)](#privacy-architecture)
 [![30 Nodes](https://img.shields.io/badge/30_Local_Nodes-18191B?style=for-the-badge)](#node-library-30-client-side-nodes)
 [![License: MIT](https://img.shields.io/badge/License-MIT-4B4D54?style=for-the-badge)](./LICENSE)
@@ -13,7 +13,7 @@
 **Next-Gen CyberChef — Weave Images, PDFs, Audio WAV, QR Codes, Markdown, CSV/JSON, Unified Diff, PII Redaction, Magic-Byte Forensics & Self-Decrypting HTML Vaults into repeatable visual node graphs.**  
 **Runs 100% offline inside your browser. Zero uploads. Zero servers. Zero limits.**
 
-[Live Demo](https://zotrixhexawi-sudo.github.io/byteloom/) · [30-Node Library](#node-library-30-client-side-nodes) · [1-Click Recipes](#built-in-1-click-recipes) · [Self-Decrypting Vaults](#signature-feature-zero-server-self-decrypting-html-vaults) · [Privacy Proof](#privacy-architecture) · [Run Locally](#quick-start)
+[Live Demo](https://ahmedzotrix.github.io/byteloom/) · [30-Node Library](#node-library-30-client-side-nodes) · [1-Click Recipes](#built-in-1-click-recipes) · [Self-Decrypting Vaults](#signature-feature-zero-server-self-decrypting-html-vaults) · [Privacy Proof](#privacy-architecture) · [Run Locally](#quick-start)
 
 </div>
 
@@ -76,7 +76,7 @@ Online file converters force you to upload private photos, contracts, voice reco
 
 Need to share sensitive contracts, ID scans, `.env` keys, or private archives over Email, WhatsApp, or USB without asking the recipient to install GPG or VeraCrypt?
 
-1. Wire your files into **`Self-Decrypting HTML Vault`** (or open the [1-Click Vault Preset](https://zotrixhexawi-sudo.github.io/byteloom/#preset=self-decrypt-vault)).
+1. Wire your files into **`Self-Decrypting HTML Vault`** (or open the [1-Click Vault Preset](https://ahmedzotrix.github.io/byteloom/#preset=self-decrypt-vault)).
 2. ByteLoom derives a 256-bit key locally (`PBKDF2-SHA256`, 120,000 iterations, random 16-byte salt & 12-byte IV), encrypts all files with **`AES-256-GCM`**, and emits **one standalone `sealed-vault.html` file** (~4 KB overhead, zero external scripts).
 3. Send that single `.html` file anywhere. The recipient opens it in any browser — **completely offline** — enters the passphrase, and downloads the decrypted files directly from browser memory.
 
@@ -101,14 +101,14 @@ Need to share sensitive contracts, ID scans, `.env` keys, or private archives ov
 
 Every preset generates local synthetic demo files automatically so you can click **Run Pipeline (`Ctrl+Enter`)** within 2 seconds:
 
-1. [**Web Image Prep & EXIF Strip**](https://zotrixhexawi-sudo.github.io/byteloom/#preset=web-photo-prep) — Resize → WebP (Strip EXIF) → Watermark → Batch Rename → ZIP
-2. [**Self-Decrypting HTML Vault**](https://zotrixhexawi-sudo.github.io/byteloom/#preset=self-decrypt-vault) — Magic-Byte Forensics → Offline AES-256-GCM `.html` Vault
-3. [**PDF Confidential Pack**](https://zotrixhexawi-sudo.github.io/byteloom/#preset=pdf-confidential-pack) — Merge PDFs → Wipe Hidden Metadata → Stamp `CONFIDENTIAL`
-4. [**CSV Cleaner & PII Scrubber**](https://zotrixhexawi-sudo.github.io/byteloom/#preset=csv-pii-scrubber) — Deduplicate → Scrub Emails/Phones/Cards/JWTs/API Keys → Sorted JSON
-5. [**Social Aspect & Contact Sheet**](https://zotrixhexawi-sudo.github.io/byteloom/#preset=social-contact-sheet) — `1:1` Smart Crop → Labeled 3-Column Editorial Contact Sheet
-6. [**Batch QR Code Pack**](https://zotrixhexawi-sudo.github.io/byteloom/#preset=batch-qr-pack) — URLs List → 512px PNG QR Codes → SHA-256 Checksums → ZIP
-7. [**Markdown to Print-Ready HTML**](https://zotrixhexawi-sudo.github.io/byteloom/#preset=markdown-editorial-report) — Markdown → Styled Standalone HTML + Integrity Checksum
-8. [**Audio Normalizer & WAV Prep**](https://zotrixhexawi-sudo.github.io/byteloom/#preset=audio-voice-cleaner) — `-1 dBFS` Peak Normalize + Mono + 22 kHz Resample + Live Waveform
+1. [**Web Image Prep & EXIF Strip**](https://ahmedzotrix.github.io/byteloom/#preset=web-photo-prep) — Resize → WebP (Strip EXIF) → Watermark → Batch Rename → ZIP
+2. [**Self-Decrypting HTML Vault**](https://ahmedzotrix.github.io/byteloom/#preset=self-decrypt-vault) — Magic-Byte Forensics → Offline AES-256-GCM `.html` Vault
+3. [**PDF Confidential Pack**](https://ahmedzotrix.github.io/byteloom/#preset=pdf-confidential-pack) — Merge PDFs → Wipe Hidden Metadata → Stamp `CONFIDENTIAL`
+4. [**CSV Cleaner & PII Scrubber**](https://ahmedzotrix.github.io/byteloom/#preset=csv-pii-scrubber) — Deduplicate → Scrub Emails/Phones/Cards/JWTs/API Keys → Sorted JSON
+5. [**Social Aspect & Contact Sheet**](https://ahmedzotrix.github.io/byteloom/#preset=social-contact-sheet) — `1:1` Smart Crop → Labeled 3-Column Editorial Contact Sheet
+6. [**Batch QR Code Pack**](https://ahmedzotrix.github.io/byteloom/#preset=batch-qr-pack) — URLs List → 512px PNG QR Codes → SHA-256 Checksums → ZIP
+7. [**Markdown to Print-Ready HTML**](https://ahmedzotrix.github.io/byteloom/#preset=markdown-editorial-report) — Markdown → Styled Standalone HTML + Integrity Checksum
+8. [**Audio Normalizer & WAV Prep**](https://ahmedzotrix.github.io/byteloom/#preset=audio-voice-cleaner) — `-1 dBFS` Peak Normalize + Mono + 22 kHz Resample + Live Waveform
 
 ---
 
@@ -129,7 +129,7 @@ Every preset generates local synthetic demo files automatically so you can click
 
 ```bash
 # Clone the repository
-git clone https://github.com/zotrixhexawi-sudo/byteloom.git
+git clone https://github.com/ahmedzotrix/byteloom.git
 cd byteloom
 
 # Install dependencies
@@ -157,7 +157,7 @@ npm run build
 
 ## Contributing & License
 
-Created & maintained by **Ahmed Zotrix** ([@zotrixhexawi-sudo](https://github.com/zotrixhexawi-sudo)).  
+Created & maintained by **Ahmed Zotrix** ([@ahmedzotrix](https://github.com/ahmedzotrix)).  
 Adding a new local processing node takes 3 clean steps — see [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 Released under the [MIT License](./LICENSE).

@@ -288,7 +288,7 @@ export function TopBar({
         </button>
 
         <a
-          href="https://github.com/zotrixhexawi-sudo/byteloom"
+          href="https://github.com/ahmedzotrix/byteloom"
           target="_blank"
           rel="noopener noreferrer"
           className="h-8 w-8 rounded-md border border-[var(--header-border)] bg-[var(--header-surface)] hover:bg-[#31343A] text-[var(--header-ink)] inline-flex items-center justify-center transition-colors bl-hide-sm"

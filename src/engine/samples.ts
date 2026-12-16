@@ -243,9 +243,9 @@ export async function generateSamplePack(packId: SamplePackId): Promise<FileArti
   if (packId === 'urls') {
     const urlsText = [
       '# Synthetic QR Batch Links',
-      'https://github.com/zotrixhexawi-sudo/byteloom',
-      'https://zotrixhexawi-sudo.github.io/byteloom/',
-      'https://github.com/zotrixhexawi-sudo',
+      'https://github.com/ahmedzotrix/byteloom',
+      'https://ahmedzotrix.github.io/byteloom/',
+      'https://github.com/ahmedzotrix',
     ].join('\n');
     const bytes = encoder.encode(urlsText);
     return [
