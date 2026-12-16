@@ -41,6 +41,7 @@
 
   /* Functional Category Tints (Restrained, High-Contrast) */
   --cat-input: #334155;
+  --cat-routing: #7A4B1E;
   --cat-image: #1E5AA8;
   --cat-pdf: #B84426;
   --cat-data: #1B7A54;
@@ -48,6 +49,11 @@
   --cat-crypto: #9A6510;
   --cat-media: #0F766E;
   --cat-output: #2C2E33;
+
+  --note-bg: #FCF6E3;
+  --note-border: #D9C48C;
+  --checker-a: #E6E3DB;
+  --checker-b: #F7F6F2;
 
   --diff-add-bg: #E4F4EA;
   --diff-add-ink: #166534;
@@ -94,6 +100,7 @@
   --danger-soft: #311717;
 
   --cat-input: #94A3B8;
+  --cat-routing: #E0A86E;
   --cat-image: #60A5FA;
   --cat-pdf: #F07B5B;
   --cat-data: #4ADE80;
@@ -101,6 +108,11 @@
   --cat-crypto: #FBBF24;
   --cat-media: #2DD4BF;
   --cat-output: #CBD5E1;
+
+  --note-bg: #262218;
+  --note-border: #5C4E2C;
+  --checker-a: #24272D;
+  --checker-b: #1B1E23;
 
   --diff-add-bg: #132A1C;
   --diff-add-ink: #86EFAC;
@@ -269,6 +281,31 @@ a:focus-visible {
 
 .bl-node.is-error {
   border-color: var(--danger);
+}
+
+.bl-note-node {
+  width: 244px;
+  background: var(--note-bg);
+  border: 1px solid var(--note-border);
+  border-radius: 8px;
+  color: var(--ink-primary);
+  box-shadow: 0 1px 2px rgba(24, 25, 27, 0.06);
+}
+
+.bl-note-node.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.bl-checker {
+  background-image:
+    linear-gradient(45deg, var(--checker-a) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--checker-a) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--checker-a) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--checker-a) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  background-color: var(--checker-b);
 }
 
 .bl-handle {

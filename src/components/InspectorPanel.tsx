@@ -4,6 +4,7 @@ import {
   AudioLines,
   Check,
   Copy,
+  CopyPlus,
   Download,
   ExternalLink,
   Eye,
@@ -15,6 +16,7 @@ import {
   PlayCircle,
   Trash2,
   X,
+  Zap,
 } from 'lucide-react';
 import { CATEGORY_META, NODE_MAP } from '../engine/registry';
 import type {
@@ -22,6 +24,7 @@ import type {
   Locale,
   NodeExecutionReport,
   PipelineNodeRecord,
+  PipelineRunResult,
 } from '../engine/types';
 import { formatBytes, formatDeltaPercent, UI_COPY } from '../i18n/translations';
 import { IconGlyph } from './IconGlyph';
@@ -30,13 +33,17 @@ interface InspectorPanelProps {
   locale: Locale;
   isOpenMobile: boolean;
   selectedNode: PipelineNodeRecord | null;
+  allNodes: PipelineNodeRecord[];
   report: NodeExecutionReport | null;
+  runResult: PipelineRunResult | null;
   sourceFiles: FileArtifact[];
-  activeTab: 'config' | 'output';
-  onTabChange: (tab: 'config' | 'output') => void;
+  activeTab: 'config' | 'output' | 'waterfall';
+  onTabChange: (tab: 'config' | 'output' | 'waterfall') => void;
+  onSelectNode: (nodeId: string) => void;
   onCloseMobile: () => void;
   onUpdateConfig: (nodeId: string, key: string, value: string | number | boolean) => void;
   onToggleDisabled: (nodeId: string) => void;
+  onDuplicateNode: (nodeId: string) => void;
   onDeleteNode: (nodeId: string) => void;
   onDownloadArtifact: (artifact: FileArtifact) => void;
 }
@@ -80,7 +87,9 @@ function ImageComparePreview({
     <div className="space-y-2">
       <div
         dir="ltr"
-        className="relative w-full aspect-[16/10] rounded-md overflow-hidden border border-[var(--border-hairline)] bg-[var(--surface-subtle)] select-none"
+        className={`relative w-full aspect-[16/10] rounded-md overflow-hidden border border-[var(--border-hairline)] select-none ${
+          afterFile.meta?.transparentCutout ? 'bl-checker' : 'bg-[var(--surface-subtle)]'
+        }`}
       >
         {afterUrl && (
           <img
@@ -301,13 +310,17 @@ export function InspectorPanel({
   locale,
   isOpenMobile,
   selectedNode,
+  allNodes,
   report,
+  runResult,
   sourceFiles,
   activeTab,
   onTabChange,
+  onSelectNode,
   onCloseMobile,
   onUpdateConfig,
   onToggleDisabled,
+  onDuplicateNode,
   onDeleteNode,
   onDownloadArtifact,
 }: InspectorPanelProps) {
@@ -390,17 +403,17 @@ export function InspectorPanel({
         </div>
       ) : (
         <>
-          {/* Tabs */}
+          {/* Tabs (Settings | Output | Execution Waterfall) */}
           <div
             role="tablist"
-            className="grid grid-cols-2 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-1 gap-1"
+            className="grid grid-cols-3 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-1 gap-1"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'config'}
               onClick={() => onTabChange('config')}
-              className={`h-7 rounded text-[12px] font-medium cursor-pointer transition-colors ${
+              className={`h-7 rounded text-[11.5px] font-medium cursor-pointer transition-colors ${
                 activeTab === 'config'
                   ? 'bg-[var(--surface-elevated)] text-[var(--ink-primary)] shadow-xs'
                   : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -413,7 +426,7 @@ export function InspectorPanel({
               role="tab"
               aria-selected={activeTab === 'output'}
               onClick={() => onTabChange('output')}
-              className={`h-7 rounded text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+              className={`h-7 rounded text-[11.5px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                 activeTab === 'output'
                   ? 'bg-[var(--surface-elevated)] text-[var(--ink-primary)] shadow-xs'
                   : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -421,10 +434,23 @@ export function InspectorPanel({
             >
               <span>{t.nodeOutputTab}</span>
               {artifacts.length > 0 && (
-                <span className="mono text-[10.5px] px-1.5 rounded bg-[var(--accent-soft)] text-[var(--accent-text)] font-semibold">
+                <span className="mono text-[10px] px-1 rounded bg-[var(--accent-soft)] text-[var(--accent-text)] font-semibold">
                   {artifacts.length}
                 </span>
               )}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'waterfall'}
+              onClick={() => onTabChange('waterfall')}
+              className={`h-7 rounded text-[11.5px] font-medium cursor-pointer transition-colors ${
+                activeTab === 'waterfall'
+                  ? 'bg-[var(--surface-elevated)] text-[var(--ink-primary)] shadow-xs'
+                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+              }`}
+            >
+              {t.waterfallTab}
             </button>
           </div>
 
@@ -559,6 +585,27 @@ export function InspectorPanel({
                       );
                     }
 
+                    if (param.type === 'textarea') {
+                      return (
+                        <div key={param.key} className="space-y-1.5">
+                          <label htmlFor={fieldId} className="block text-[12px] font-medium text-[var(--ink-primary)]">
+                            {param.label[locale]}
+                          </label>
+                          <textarea
+                            id={fieldId}
+                            rows={4}
+                            placeholder={param.placeholder}
+                            value={String(val ?? '')}
+                            onChange={(e) => onUpdateConfig(selectedNode.id, param.key, e.target.value)}
+                            className="w-full p-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-elevated)] text-[12px] mono text-[var(--ink-primary)] leading-relaxed resize-y"
+                          />
+                          {param.helper && (
+                            <p className="text-[11px] text-[var(--ink-muted)] m-0">{param.helper[locale]}</p>
+                          )}
+                        </div>
+                      );
+                    }
+
                     return (
                       <div key={param.key} className="space-y-1.5">
                         <label htmlFor={fieldId} className="block text-[12px] font-medium text-[var(--ink-primary)]">
@@ -589,9 +636,17 @@ export function InspectorPanel({
                   })}
                 </div>
 
-                {/* Isolated Destructive Action (deliberate empty space separation) */}
+                {/* Duplicate + Isolated Destructive Action */}
                 {selectedNode.typeId !== 'input-files' && (
-                  <div className="mt-10 pt-4 border-t border-[var(--border-hairline)]">
+                  <div className="mt-10 pt-4 border-t border-[var(--border-hairline)] space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => onDuplicateNode(selectedNode.id)}
+                      className="w-full h-8 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-subtle)] text-[var(--ink-primary)] text-[12px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <CopyPlus size={13} aria-hidden="true" />
+                      <span>{t.duplicateNode}</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => onDeleteNode(selectedNode.id)}
@@ -603,6 +658,77 @@ export function InspectorPanel({
                   </div>
                 )}
               </div>
+            ) : activeTab === 'waterfall' ? (
+              !runResult ? (
+                <div className="py-10 text-center text-[12px] text-[var(--ink-muted)] leading-relaxed">
+                  {t.runToSeeOutput}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div dir="ltr" className="p-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-elevated)] flex items-center justify-between text-[11.5px] mono">
+                    <span className="text-[var(--ink-secondary)]">
+                      {runResult.order.length} nodes · {runResult.totalDurationMs} ms
+                    </span>
+                    {runResult.cacheHits > 0 && (
+                      <span className="inline-flex items-center gap-1 text-[var(--success)] font-semibold">
+                        <Zap size={11} />
+                        <span>{runResult.cacheHits} cached</span>
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    {runResult.order.map((nid) => {
+                      const rep = runResult.reports[nid];
+                      const nodeRec = allNodes.find((n) => n.id === nid);
+                      const ndef = nodeRec ? NODE_MAP[nodeRec.typeId] : null;
+                      if (!rep || !ndef) return null;
+                      const total = Math.max(1, runResult.totalDurationMs);
+                      const leftPct = Math.min(92, (rep.startOffsetMs / total) * 100);
+                      const widthPct = Math.max(4, Math.min(100 - leftPct, (rep.durationMs / total) * 100));
+
+                      return (
+                        <button
+                          key={nid}
+                          type="button"
+                          onClick={() => {
+                            onSelectNode(nid);
+                            onTabChange('output');
+                          }}
+                          className={`w-full text-start p-2 rounded-md border cursor-pointer transition-colors ${
+                            nid === selectedNode.id
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50'
+                              : 'border-[var(--border-hairline)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-subtle)]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[11.5px] mb-1.5">
+                            <span className="font-medium text-[var(--ink-primary)] truncate">
+                              {ndef.label[locale]}
+                            </span>
+                            <span dir="ltr" className="mono text-[10.5px] text-[var(--ink-muted)] shrink-0">
+                              {rep.cached ? t.cachedTag : `${rep.durationMs} ms`}
+                            </span>
+                          </div>
+                          <div dir="ltr" className="relative h-2 w-full rounded-full bg-[var(--surface-subtle)] overflow-hidden">
+                            <div
+                              className="absolute top-0 bottom-0 rounded-full"
+                              style={{
+                                left: `${leftPct}%`,
+                                width: `${widthPct}%`,
+                                background: rep.cached
+                                  ? 'var(--success)'
+                                  : rep.status === 'error'
+                                    ? 'var(--danger)'
+                                    : CATEGORY_META[ndef.category].colorVar,
+                              }}
+                            />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )
             ) : !report || report.status === 'idle' ? (
               <div className="py-10 text-center text-[12px] text-[var(--ink-muted)] leading-relaxed">
                 {t.runToSeeOutput}

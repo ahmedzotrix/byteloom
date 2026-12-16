@@ -1,9 +1,12 @@
 {
   "name": "byteloom",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "private": false,
-  "description": "Local-first visual node-based file processing studio that runs 100% inside the browser — zero uploads, zero servers, zero limits.",
+  "description": "40-node local-first visual file pipeline studio — Images, GIF, PDF, SQLite WASM, Bilingual OCR, Audio WAV, PII Redaction & Self-Decrypting HTML Vaults. 100% offline, 0 B uploaded.",
   "type": "module",
+  "bin": {
+    "byteloom": "./cli/byteloom.mjs"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -13,14 +16,18 @@
   },
   "dependencies": {
     "@xyflow/react": "^12.6.0",
+    "gifenc": "^1.0.3",
     "jszip": "^3.10.1",
     "lucide-react": "^0.511.0",
     "marked": "^18.4.2",
     "papaparse": "^5.5.2",
     "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
     "qrcode": "^1.5.4",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "sql.js": "^1.17.0",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.4",
@@ -28,6 +35,7 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
+    "@types/sql.js": "^1.16.1",
     "@vitejs/plugin-react": "^4.7.0",
     "jsdom": "^26.1.0",
     "tailwindcss": "^4.1.4",

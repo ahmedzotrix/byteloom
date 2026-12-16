@@ -88,6 +88,20 @@ export const UI_COPY: Record<
     openHtmlTab: string;
     audioPreviewLabel: string;
     noCmdResults: string;
+    galleryBtn: string;
+    galleryTitle: string;
+    gallerySub: string;
+    gallerySearchPlaceholder: string;
+    galleryAll: string;
+    submitRecipe: string;
+    loadAndRun: string;
+    waterfallTab: string;
+    liveMode: string;
+    cancelRun: string;
+    cachedTag: string;
+    duplicateNode: string;
+    installApp: string;
+    openFullStudio: string;
   }
 > = {
   en: {
@@ -147,13 +161,27 @@ export const UI_COPY: Record<
     redo: 'Redo',
     autoLayout: 'Tidy Layout',
     commandPalette: 'Quick Command',
-    cmdPlaceholder: 'Search 30 nodes, 8 recipes, or actions…',
+    cmdPlaceholder: 'Search 40 nodes, 12 recipes, or actions…',
     saveRecipe: 'Save Locally',
     savedRecipesGroup: 'Saved Locally',
     savedToast: 'Pipeline saved locally in your browser.',
     openHtmlTab: 'Open Live in New Tab',
     audioPreviewLabel: 'Local WAV Audio Preview',
     noCmdResults: 'No matching nodes or commands.',
+    galleryBtn: 'Gallery',
+    galleryTitle: 'Recipe Gallery',
+    gallerySub: '12 curated zero-upload pipelines — click any card to load with real synthetic demo files.',
+    gallerySearchPlaceholder: 'Filter 12 recipes…',
+    galleryAll: 'All',
+    submitRecipe: 'Submit Recipe PR',
+    loadAndRun: 'Load & Run',
+    waterfallTab: 'Profile',
+    liveMode: 'Live',
+    cancelRun: 'Stop',
+    cachedTag: 'Cached',
+    duplicateNode: 'Duplicate Node',
+    installApp: 'Install App',
+    openFullStudio: 'Open Full Studio',
   },
   ar: {
     brandTagline: 'معالجة الملفات البصرية محلياً',
@@ -212,12 +240,26 @@ export const UI_COPY: Record<
     redo: 'إعادة',
     autoLayout: 'ترتيب تلقائي',
     commandPalette: 'أوامر سريعة',
-    cmdPlaceholder: 'ابحث في 30 عقدة و 8 وصفات أو أوامر…',
+    cmdPlaceholder: 'ابحث في 40 عقدة و12 وصفة أو أوامر…',
     saveRecipe: 'حفظ محلياً',
     savedRecipesGroup: 'الوصفات المحفوظة محلياً',
     savedToast: 'تم حفظ المسار محلياً داخل متصفحك.',
     openHtmlTab: 'فتح حي في تبويب جديد',
     audioPreviewLabel: 'معاينة الصوت المحلي WAV',
     noCmdResults: 'لا توجد نتائج مطابقة.',
+    galleryBtn: 'المعرض',
+    galleryTitle: 'معرض الوصفات الجاهزة',
+    gallerySub: '12 مساراً جاهزاً يعمل محلياً 100% — اضغط على أي وصفة لتحميلها وتشغيلها فوراً.',
+    gallerySearchPlaceholder: 'ابحث في 12 وصفة…',
+    galleryAll: 'الكل',
+    submitRecipe: 'اقترح وصفة على GitHub',
+    loadAndRun: 'تحميل وتشغيل',
+    waterfallTab: 'الأداء',
+    liveMode: 'تلقائي',
+    cancelRun: 'إيقاف',
+    cachedTag: 'مخزّن مؤقتاً',
+    duplicateNode: 'نسخ العقدة',
+    installApp: 'تثبيت التطبيق',
+    openFullStudio: 'فتح الاستوديو الكامل',
   },
 };

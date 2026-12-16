@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => ({
         manualChunks: {
           xyflow: ['@xyflow/react'],
           pdf: ['pdf-lib'],
-          archive: ['jszip', 'papaparse'],
+          archive: ['jszip', 'papaparse', 'gifenc'],
         },
       },
     },

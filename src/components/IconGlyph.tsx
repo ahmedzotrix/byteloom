@@ -3,30 +3,42 @@ import {
   Binary,
   BookImage,
   Braces,
+  Clapperboard,
   Crop,
+  Database,
+  Eraser,
   EyeOff,
   FileBadge,
   FileCode,
   FileCode2,
   FileLock2,
   FileStack,
+  Film,
   Filter,
   Fingerprint,
   FolderInput,
+  FolderOpen,
   GitCompare,
+  GitFork,
   Image as ImageIcon,
+  Images,
   LayoutGrid,
   Lock,
   Maximize2,
   PackageCheck,
+  PenTool,
   QrCode,
   Regex,
   ScanSearch,
+  ScanText,
   Scissors,
+  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
+  Split,
   SplitSquareHorizontal,
   Stamp,
+  StickyNote,
   Table,
   Tag,
   Wrench,
@@ -44,10 +56,26 @@ export function IconGlyph({ name, size = 15, className }: IconGlyphProps) {
   switch (name) {
     case 'FolderInput':
       return <FolderInput {...props} />;
+    case 'FolderOpen':
+      return <FolderOpen {...props} />;
+    case 'GitFork':
+      return <GitFork {...props} />;
+    case 'Split':
+      return <Split {...props} />;
+    case 'StickyNote':
+      return <StickyNote {...props} />;
     case 'Maximize2':
       return <Maximize2 {...props} />;
     case 'Image':
       return <ImageIcon {...props} />;
+    case 'Images':
+      return <Images {...props} />;
+    case 'Eraser':
+      return <Eraser {...props} />;
+    case 'Film':
+      return <Film {...props} />;
+    case 'PenTool':
+      return <PenTool {...props} />;
     case 'Crop':
       return <Crop {...props} />;
     case 'LayoutGrid':
@@ -62,12 +90,16 @@ export function IconGlyph({ name, size = 15, className }: IconGlyphProps) {
       return <Scissors {...props} />;
     case 'SplitSquareHorizontal':
       return <SplitSquareHorizontal {...props} />;
+    case 'ShieldAlert':
+      return <ShieldAlert {...props} />;
     case 'ShieldCheck':
       return <ShieldCheck {...props} />;
     case 'FileBadge':
       return <FileBadge {...props} />;
     case 'BookImage':
       return <BookImage {...props} />;
+    case 'Database':
+      return <Database {...props} />;
     case 'Braces':
       return <Braces {...props} />;
     case 'Table':
@@ -80,6 +112,8 @@ export function IconGlyph({ name, size = 15, className }: IconGlyphProps) {
       return <GitCompare {...props} />;
     case 'EyeOff':
       return <EyeOff {...props} />;
+    case 'ScanText':
+      return <ScanText {...props} />;
     case 'ScanSearch':
       return <ScanSearch {...props} />;
     case 'Binary':
@@ -94,6 +128,8 @@ export function IconGlyph({ name, size = 15, className }: IconGlyphProps) {
       return <FileLock2 {...props} />;
     case 'AudioLines':
       return <AudioLines {...props} />;
+    case 'Clapperboard':
+      return <Clapperboard {...props} />;
     case 'QrCode':
       return <QrCode {...props} />;
     case 'FileCode':

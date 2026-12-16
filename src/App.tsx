@@ -27,7 +27,7 @@ import {
   serializeRecipeToJson,
   type SavedLocalRecipe,
 } from './engine/recipes';
-import { computeAutoLayout, runPipeline } from './engine/runner';
+import { computeAutoLayout, runPipeline, type PipelineCacheMap } from './engine/runner';
 import { generateSamplePack } from './engine/samples';
 import type {
   FileArtifact,
@@ -45,6 +45,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { InspectorPanel } from './components/InspectorPanel';
 import { NodePalette } from './components/NodePalette';
 import { PipelineNode, type ByteLoomFlowNode } from './components/PipelineNode';
+import { RecipeGalleryModal } from './components/RecipeGalleryModal';
 import { TopBar } from './components/TopBar';
 
 const nodeTypes = { byteloom: PipelineNode };
@@ -52,6 +53,10 @@ const nodeTypes = { byteloom: PipelineNode };
 interface GraphSnapshot {
   nodes: PipelineNodeRecord[];
   edges: PipelineEdgeRecord[];
+}
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
 }
 
 function mirrorPositionsForLocale(
@@ -94,6 +99,7 @@ function toFlowEdges(records: PipelineEdgeRecord[], animated: boolean): Edge[] {
   return records.map((e) => ({
     id: e.id,
     source: e.source,
+    sourceHandle: e.sourceHandle,
     target: e.target,
     animated,
     markerEnd: {
@@ -119,6 +125,8 @@ function downloadArtifact(artifact: FileArtifact) {
 function WorkbenchInner() {
   const { fitView, screenToFlowPosition, getNodes } = useReactFlow();
   const updateNodeInternals = useUpdateNodeInternals();
+  const embedMode = useMemo(() => new URLSearchParams(window.location.search).get('embed') === '1', []);
+
   const [locale, setLocale] = useState<Locale>('en');
   const [theme, setTheme] = useState<ThemeMode>('light');
   const [activeRecipeId, setActiveRecipeId] = useState<string>(BUILTIN_RECIPES[0].id);
@@ -131,19 +139,26 @@ function WorkbenchInner() {
   const [future, setFuture] = useState<GraphSnapshot[]>([]);
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [inspectorTab, setInspectorTab] = useState<'config' | 'output'>('config');
+  const [inspectorTab, setInspectorTab] = useState<'config' | 'output' | 'waterfall'>('config');
   const [sourceFiles, setSourceFiles] = useState<FileArtifact[]>([]);
   const [reports, setReports] = useState<Record<string, NodeExecutionReport>>({});
   const [runResult, setRunResult] = useState<PipelineRunResult | null>(null);
   const [isRunning, setIsRunning] = useState(false);
+  const [liveMode, setLiveMode] = useState(false);
 
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [galleryOpen, setGalleryOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [mobilePaletteOpen, setMobilePaletteOpen] = useState(false);
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
+  const [deferredInstall, setDeferredInstall] = useState<BeforeInstallPromptEvent | null>(null);
 
   const toastTimer = useRef<number | null>(null);
+  const liveDebounce = useRef<number | null>(null);
+  const abortCtrlRef = useRef<AbortController | null>(null);
+  const cacheRef = useRef<PipelineCacheMap>(new Map());
+  const pendingAutoRun = useRef(false);
   const t = UI_COPY[locale];
 
   const showToast = useCallback((msg: string) => {
@@ -161,6 +176,16 @@ function WorkbenchInner() {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
+  // Capture PWA beforeinstallprompt cleanly
+  useEffect(() => {
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstall(e as BeforeInstallPromptEvent);
+    };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    return () => window.removeEventListener('beforeinstallprompt', onPrompt);
+  }, []);
+
   const toPipelineRecords = useCallback((): GraphSnapshot => {
     const pNodes: PipelineNodeRecord[] = nodes.map((n) => ({
       id: n.id,
@@ -172,6 +197,7 @@ function WorkbenchInner() {
     const pEdges: PipelineEdgeRecord[] = edges.map((e) => ({
       id: e.id,
       source: e.source,
+      sourceHandle: e.sourceHandle ?? undefined,
       target: e.target,
     }));
     return { nodes: pNodes, edges: pEdges };
@@ -187,6 +213,7 @@ function WorkbenchInner() {
   const loadGraph = useCallback(
     (rawNodes: PipelineNodeRecord[], rawEdges: PipelineEdgeRecord[], targetLocale: Locale) => {
       const positioned = mirrorPositionsForLocale(rawNodes, targetLocale);
+      cacheRef.current.clear();
       setNodes(toFlowNodes(positioned, targetLocale, {}));
       setEdges(toFlowEdges(rawEdges, false));
       setReports({});
@@ -195,7 +222,7 @@ function WorkbenchInner() {
       setFuture([]);
       setSelectedNodeId(positioned[1]?.id ?? positioned[0]?.id ?? null);
       setInspectorTab('config');
-      window.setTimeout(() => fitView({ padding: 0.18, duration: 240 }), 45);
+      window.setTimeout(() => fitView({ padding: 0.16, duration: 240 }), 50);
     },
     [fitView, setEdges, setNodes]
   );
@@ -251,11 +278,69 @@ function WorkbenchInner() {
       if (ids.length === 0) return;
       updateNodeInternals(ids);
       window.requestAnimationFrame(() => {
-        fitView({ padding: 0.18, duration: 200 });
+        fitView({ padding: 0.16, duration: 200 });
       });
-    }, 60);
+    }, 65);
     return () => window.clearTimeout(timer);
   }, [locale, getNodes, updateNodeInternals, fitView]);
+
+  const handleRunPipeline = useCallback(
+    async (explicitFiles?: FileArtifact[], forceFull = false) => {
+      if (isRunning) return;
+      setIsRunning(true);
+      setEdges((prev) => prev.map((e) => ({ ...e, animated: true })));
+      const ctrl = new AbortController();
+      abortCtrlRef.current = ctrl;
+
+      try {
+        let activeFiles = explicitFiles ?? sourceFiles;
+        if (activeFiles.length === 0) {
+          const activeRecipe = BUILTIN_RECIPES.find((r) => r.id === activeRecipeId);
+          activeFiles = await generateSamplePack(activeRecipe?.samplePack ?? 'images');
+          setSourceFiles(activeFiles);
+        }
+
+        const snap = toPipelineRecords();
+        const result = await runPipeline(snap.nodes, snap.edges, activeFiles, {
+          signal: ctrl.signal,
+          cache: cacheRef.current,
+          forceFullRun: forceFull,
+          onNodeUpdate: (rep) => {
+            setReports((prev) => ({ ...prev, [rep.nodeId]: rep }));
+          },
+        });
+        setRunResult(result);
+
+        const outputNode =
+          snap.nodes.find((n) => n.typeId === 'output-export') ??
+          snap.nodes.filter((n) => !NODE_MAP[n.typeId]?.isAnnotation).slice(-1)[0] ??
+          null;
+        if (outputNode && !liveMode) {
+          setSelectedNodeId(outputNode.id);
+          setInspectorTab('output');
+        }
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : String(err));
+      } finally {
+        abortCtrlRef.current = null;
+        setIsRunning(false);
+        setEdges((prev) => prev.map((e) => ({ ...e, animated: false })));
+      }
+    },
+    [activeRecipeId, isRunning, liveMode, setEdges, showToast, sourceFiles, toPipelineRecords]
+  );
+
+  const handleCancelPipeline = useCallback(() => {
+    abortCtrlRef.current?.abort();
+  }, []);
+
+  // Auto-run after Gallery "Load & Run" finishes updating graph + sample files
+  useEffect(() => {
+    if (pendingAutoRun.current && nodes.length > 0 && sourceFiles.length > 0 && !isRunning) {
+      pendingAutoRun.current = false;
+      void handleRunPipeline(sourceFiles, true);
+    }
+  }, [handleRunPipeline, isRunning, nodes.length, sourceFiles]);
 
   const handleUndo = useCallback(() => {
     if (past.length === 0) return;
@@ -282,11 +367,11 @@ function WorkbenchInner() {
     const snap = toPipelineRecords();
     const arranged = computeAutoLayout(snap.nodes, snap.edges, locale === 'ar');
     setNodes(toFlowNodes(arranged, locale, reports));
-    window.setTimeout(() => fitView({ padding: 0.18, duration: 220 }), 50);
+    window.setTimeout(() => fitView({ padding: 0.16, duration: 220 }), 50);
   }, [fitView, locale, pushHistory, reports, setNodes, toPipelineRecords]);
 
   const handleSelectRecipe = useCallback(
-    async (recipeId: string) => {
+    async (recipeId: string, autoRunAfter = false) => {
       if (recipeId.startsWith('saved:')) {
         const sid = recipeId.slice(6);
         const saved = savedRecipes.find((r) => r.id === sid);
@@ -299,6 +384,7 @@ function WorkbenchInner() {
       const found = BUILTIN_RECIPES.find((r) => r.id === recipeId);
       if (!found) return;
       setActiveRecipeId(found.id);
+      if (autoRunAfter) pendingAutoRun.current = true;
       loadGraph(found.nodes, found.edges, locale);
       const samples = await generateSamplePack(found.samplePack);
       setSourceFiles(samples);
@@ -333,61 +419,50 @@ function WorkbenchInner() {
     setLocale(nextLocale);
   }, [locale, setNodes]);
 
-  const handleRunPipeline = useCallback(async () => {
-    if (isRunning) return;
-    setIsRunning(true);
-    setReports({});
-    setRunResult(null);
-    setEdges((prev) => prev.map((e) => ({ ...e, animated: true })));
+  const handleDuplicateNode = useCallback(
+    (nodeId: string) => {
+      const target = nodes.find((n) => n.id === nodeId);
+      if (!target || target.data.typeId === 'input-files') return;
+      pushHistory();
+      const newId = `node-${Date.now().toString(36)}`;
+      const cloned: ByteLoomFlowNode = {
+        ...target,
+        id: newId,
+        selected: false,
+        position: { x: target.position.x + 36, y: target.position.y + 44 },
+        data: {
+          ...target.data,
+          config: { ...target.data.config },
+          report: undefined,
+        },
+      };
+      setNodes((prev) => [...prev, cloned]);
+      setSelectedNodeId(newId);
+      setActiveRecipeId('custom');
+    },
+    [nodes, pushHistory, setNodes]
+  );
 
-    try {
-      let activeFiles = sourceFiles;
-      if (activeFiles.length === 0) {
-        const activeRecipe = BUILTIN_RECIPES.find((r) => r.id === activeRecipeId);
-        activeFiles = await generateSamplePack(activeRecipe?.samplePack ?? 'images');
-        setSourceFiles(activeFiles);
-      }
-
-      const snap = toPipelineRecords();
-      const result = await runPipeline(snap.nodes, snap.edges, activeFiles, (rep) => {
-        setReports((prev) => ({ ...prev, [rep.nodeId]: rep }));
-      });
-      setRunResult(result);
-
-      const outputNode =
-        snap.nodes.find((n) => n.typeId === 'output-export') ??
-        snap.nodes[snap.nodes.length - 1] ??
-        null;
-      if (outputNode) {
-        setSelectedNodeId(outputNode.id);
-        setInspectorTab('output');
-      }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsRunning(false);
-      setEdges((prev) => prev.map((e) => ({ ...e, animated: false })));
-    }
-  }, [activeRecipeId, isRunning, setEdges, showToast, sourceFiles, toPipelineRecords]);
-
-  // Global keyboard shortcuts: Ctrl+Enter (Run), Ctrl+K (Command Palette), Ctrl+Z / Ctrl+Shift+Z (Undo/Redo)
+  // Global keyboard shortcuts: Ctrl+Enter, Ctrl+K, Ctrl+Z/Y, Ctrl+D (Duplicate)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
+      const tag = (e.target as HTMLElement)?.tagName;
       if (e.key === 'Enter') {
         e.preventDefault();
         void handleRunPipeline();
       } else if (e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCmdOpen((v) => !v);
+      } else if (e.key.toLowerCase() === 'd' && selectedNodeId && tag !== 'INPUT' && tag !== 'TEXTAREA') {
+        e.preventDefault();
+        handleDuplicateNode(selectedNodeId);
       } else if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
-        const tag = (e.target as HTMLElement)?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA') return;
         e.preventDefault();
         handleUndo();
       } else if ((e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y') {
-        const tag = (e.target as HTMLElement)?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA') return;
         e.preventDefault();
         handleRedo();
@@ -395,7 +470,7 @@ function WorkbenchInner() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleRedo, handleRunPipeline, handleUndo]);
+  }, [handleDuplicateNode, handleRedo, handleRunPipeline, handleUndo, selectedNodeId]);
 
   const handleAddNode = useCallback(
     (typeId: NodeTypeId, dropPosition?: { x: number; y: number }) => {
@@ -425,7 +500,13 @@ function WorkbenchInner() {
       };
 
       setNodes((prev) => [...prev, nextNode]);
-      if (anchor && def.hasInput && NODE_MAP[anchor.data.typeId]?.hasOutput && !dropPosition) {
+      if (
+        anchor &&
+        def.hasInput &&
+        NODE_MAP[anchor.data.typeId]?.hasOutput &&
+        !NODE_MAP[anchor.data.typeId]?.outputPorts &&
+        !dropPosition
+      ) {
         setEdges((prev) =>
           addEdge(
             {
@@ -471,8 +552,14 @@ function WorkbenchInner() {
             : n
         )
       );
+      if (liveMode) {
+        if (liveDebounce.current) window.clearTimeout(liveDebounce.current);
+        liveDebounce.current = window.setTimeout(() => {
+          void handleRunPipeline();
+        }, 280);
+      }
     },
-    [setNodes]
+    [handleRunPipeline, liveMode, setNodes]
   );
 
   const handleToggleDisabled = useCallback(
@@ -510,6 +597,7 @@ function WorkbenchInner() {
         originalSize: f.size,
       });
     }
+    cacheRef.current.clear();
     setSourceFiles((prev) => {
       const nonSynthetic = prev.filter((x) => !x.meta?.synthetic);
       return [...nonSynthetic, ...incoming];
@@ -519,6 +607,7 @@ function WorkbenchInner() {
   const handleLoadSample = useCallback(async () => {
     const recipe = BUILTIN_RECIPES.find((r) => r.id === activeRecipeId);
     const pack = await generateSamplePack(recipe?.samplePack ?? 'images');
+    cacheRef.current.clear();
     setSourceFiles(pack);
     showToast(t.sampleLoadedToast);
   }, [activeRecipeId, showToast, t.sampleLoadedToast]);
@@ -567,17 +656,22 @@ function WorkbenchInner() {
     [loadGraph, locale, showToast, t.recipeImportedToast]
   );
 
-  const selectedNodeRecord: PipelineNodeRecord | null = useMemo(() => {
-    const found = nodes.find((n) => n.id === selectedNodeId);
-    if (!found) return null;
-    return {
-      id: found.id,
-      typeId: found.data.typeId,
-      position: found.position,
-      config: found.data.config,
-      disabled: found.data.disabled,
-    };
-  }, [nodes, selectedNodeId]);
+  const allNodeRecords = useMemo<PipelineNodeRecord[]>(
+    () =>
+      nodes.map((n) => ({
+        id: n.id,
+        typeId: n.data.typeId,
+        position: n.position,
+        config: n.data.config,
+        disabled: n.data.disabled,
+      })),
+    [nodes]
+  );
+
+  const selectedNodeRecord = useMemo(
+    () => allNodeRecords.find((n) => n.id === selectedNodeId) ?? null,
+    [allNodeRecords, selectedNodeId]
+  );
 
   const handleDownloadPrimary = useCallback(() => {
     if (!runResult || runResult.finalArtifacts.length === 0) return;
@@ -593,11 +687,22 @@ function WorkbenchInner() {
         activeRecipeId={activeRecipeId}
         savedRecipes={savedRecipes}
         isRunning={isRunning}
+        liveMode={liveMode}
+        embedMode={embedMode}
+        canInstallPwa={Boolean(deferredInstall)}
         copiedLink={copiedLink}
         canUndo={past.length > 0}
         canRedo={future.length > 0}
         onSelectRecipe={(id) => void handleSelectRecipe(id)}
         onRunPipeline={() => void handleRunPipeline()}
+        onCancelPipeline={handleCancelPipeline}
+        onToggleLiveMode={() => setLiveMode((v) => !v)}
+        onOpenGallery={() => setGalleryOpen(true)}
+        onInstallPwa={async () => {
+          if (!deferredInstall) return;
+          await deferredInstall.prompt();
+          setDeferredInstall(null);
+        }}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onAutoLayout={handleAutoLayout}
@@ -619,12 +724,14 @@ function WorkbenchInner() {
       />
 
       <main className="bl-workspace">
-        <NodePalette
-          locale={locale}
-          isOpenMobile={mobilePaletteOpen}
-          onCloseMobile={() => setMobilePaletteOpen(false)}
-          onAddNode={(typeId) => handleAddNode(typeId)}
-        />
+        {!embedMode && (
+          <NodePalette
+            locale={locale}
+            isOpenMobile={mobilePaletteOpen}
+            onCloseMobile={() => setMobilePaletteOpen(false)}
+            onAddNode={(typeId) => handleAddNode(typeId)}
+          />
+        )}
 
         <div className="bl-center">
           <div
@@ -659,8 +766,8 @@ function WorkbenchInner() {
               }}
               onPaneClick={() => setSelectedNodeId(null)}
               fitView
-              minZoom={0.25}
-              fitViewOptions={{ padding: 0.18 }}
+              minZoom={0.22}
+              fitViewOptions={{ padding: 0.16 }}
               proOptions={{ hideAttribution: true }}
             >
               <Background
@@ -695,8 +802,14 @@ function WorkbenchInner() {
             files={sourceFiles}
             runResult={runResult}
             onAddFiles={(fl) => void handleAddFiles(fl)}
-            onRemoveFile={(id) => setSourceFiles((prev) => prev.filter((f) => f.id !== id))}
-            onClearFiles={() => setSourceFiles([])}
+            onRemoveFile={(id) => {
+              cacheRef.current.clear();
+              setSourceFiles((prev) => prev.filter((f) => f.id !== id));
+            }}
+            onClearFiles={() => {
+              cacheRef.current.clear();
+              setSourceFiles([]);
+            }}
             onLoadSample={() => void handleLoadSample()}
             onDownloadPrimary={handleDownloadPrimary}
           />
@@ -706,13 +819,17 @@ function WorkbenchInner() {
           locale={locale}
           isOpenMobile={mobileInspectorOpen}
           selectedNode={selectedNodeRecord}
+          allNodes={allNodeRecords}
           report={selectedNodeId ? reports[selectedNodeId] ?? null : null}
+          runResult={runResult}
           sourceFiles={sourceFiles}
           activeTab={inspectorTab}
           onTabChange={setInspectorTab}
+          onSelectNode={(id) => setSelectedNodeId(id)}
           onCloseMobile={() => setMobileInspectorOpen(false)}
           onUpdateConfig={handleUpdateConfig}
           onToggleDisabled={handleToggleDisabled}
+          onDuplicateNode={handleDuplicateNode}
           onDeleteNode={handleDeleteNode}
           onDownloadArtifact={downloadArtifact}
         />
@@ -732,6 +849,13 @@ function WorkbenchInner() {
         onDeleteSavedRecipe={(id) => setSavedRecipes(deleteSavedLocalRecipe(id))}
         onRunPipeline={() => void handleRunPipeline()}
         onAutoLayout={handleAutoLayout}
+      />
+
+      <RecipeGalleryModal
+        open={galleryOpen}
+        locale={locale}
+        onClose={() => setGalleryOpen(false)}
+        onLoadAndRun={(id) => void handleSelectRecipe(id, true)}
       />
     </div>
   );

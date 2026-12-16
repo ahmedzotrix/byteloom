@@ -1,3 +1,4 @@
+import JSZip from 'jszip';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { encodeWavPcm16 } from './processors/mediaV2Processors';
 import type { FileArtifact, SamplePackId } from './types';
@@ -20,13 +21,6 @@ async function createEditorialPosterPng(
 
   ctx.fillStyle = palette.bg;
   ctx.fillRect(0, 0, w, h);
-
-  ctx.fillStyle = 'rgba(24,25,27,0.06)';
-  for (let y = 32; y < h; y += 36) {
-    for (let x = 32; x < w; x += 36) {
-      ctx.fillRect(x, y, 2, 2);
-    }
-  }
 
   ctx.fillStyle = palette.block;
   ctx.fillRect(92, 92, 640, 876);
@@ -141,7 +135,7 @@ function createSyntheticAudioWav(): FileArtifact {
   const total = Math.floor(sampleRate * durationSec);
   const left = new Float32Array(total);
   const right = new Float32Array(total);
-  const notes = [261.63, 329.63, 392.0, 523.25]; // Warm C-major chord arpeggio (intentionally quiet ~0.22 peak so normalization shines)
+  const notes = [261.63, 329.63, 392.0, 523.25];
 
   for (let i = 0; i < total; i++) {
     const t = i / sampleRate;
@@ -165,6 +159,26 @@ function createSyntheticAudioWav(): FileArtifact {
     bytes,
     originalSize: bytes.length,
     meta: { durationSec, sampleRate, channels: 2, synthetic: true },
+  };
+}
+
+function createSampleCsvArtifact(): FileArtifact {
+  const csvContent = [
+    'id,customer_name,email,phone,ip_address,status,notes',
+    '101,Nadia Karim,nadia.karim@example.com,+1-415-555-0192,192.168.14.88,active,Token sk_live_98aBcDeFgHiJkLmNoPqR',
+    '102,Omar Haddad,omar.haddad@acme.io,+1-212-555-0147,10.0.42.19,active,Card 4532-1190-8842-7741 verified',
+    '103,Nadia Karim,nadia.karim@example.com,+1-415-555-0192,192.168.14.88,active,Duplicate row to remove',
+    '104,Elena Novak,elena.novak@studio.org,+44-207-555-0183,172.16.8.204,pending,JWT eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMDQifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c',
+    '105,Tariq Zayd,tariq.zayd@labs.dev,+1-650-555-0118,203.0.113.54,active,Regular account export',
+  ].join('\n');
+  const bytes = encoder.encode(csvContent);
+  return {
+    id: 'sample-customers-csv',
+    name: 'synthetic_customers_export.csv',
+    mimeType: 'text/csv',
+    bytes,
+    originalSize: bytes.length,
+    meta: { synthetic: true },
   };
 }
 
@@ -192,6 +206,45 @@ export async function generateSamplePack(packId: SamplePackId): Promise<FileArti
     ]);
   }
 
+  if (packId === 'mixed') {
+    const [img, pdf] = await Promise.all([
+      createEditorialPosterPng('Hero Banner.png', 'MIXED 01', 'Auto-Routed Image', {
+        bg: '#F3F2EE',
+        block: '#E4E1D7',
+        accent: '#D44720',
+        ink: '#18191B',
+      }),
+      createSamplePdf(
+        'Board-Brief.pdf',
+        'Auto-Routed PDF Brief',
+        ['Routed down the PDF branch for local metadata stripping.'],
+        'Internal Finance Desk'
+      ),
+    ]);
+    return [img, pdf, createSampleCsvArtifact()];
+  }
+
+  if (packId === 'zip') {
+    const zip = new JSZip();
+    const csv = createSampleCsvArtifact();
+    zip.file('exports/customers.csv', csv.bytes);
+    zip.file(
+      'logs/app.log',
+      '2026-12-16 INFO Login from 192.168.10.55 user=admin@corp.io key=sk_live_abc1234567890xyz\n'
+    );
+    const bytes = await zip.generateAsync({ type: 'uint8array' });
+    return [
+      {
+        id: 'sample-dirty-zip',
+        name: 'raw_export_bundle.zip',
+        mimeType: 'application/zip',
+        bytes,
+        originalSize: bytes.length,
+        meta: { synthetic: true },
+      },
+    ];
+  }
+
   if (packId === 'pdfs') {
     return Promise.all([
       createSamplePdf(
@@ -199,8 +252,7 @@ export async function generateSamplePack(packId: SamplePackId): Promise<FileArti
         'Q4 Architecture Brief',
         [
           'This synthetic PDF carries hidden Author and Creator headers.',
-          'Run Strip PDF Metadata to inspect how ByteLoom removes identifying fields.',
-          'All merging, page extraction, and watermarking run 100% locally in memory.',
+          'Run Strip PDF Metadata or True Pixel Redaction locally in memory.',
           'Zero bytes leave your browser session.',
         ],
         'Sara Al-Mansoor <internal-draft>'
@@ -211,7 +263,6 @@ export async function generateSamplePack(packId: SamplePackId): Promise<FileArti
         [
           'Appendix document ready to merge sequentially into a single PDF deliverable.',
           'Stamp CONFIDENTIAL diagonally across every page before sharing externally.',
-          'Verify byte size and page counts directly inside the ByteLoom Inspector.',
         ],
         'Ops Compliance Unit'
       ),
@@ -219,25 +270,7 @@ export async function generateSamplePack(packId: SamplePackId): Promise<FileArti
   }
 
   if (packId === 'csv') {
-    const csvContent = [
-      'id,customer_name,email,phone,ip_address,status,notes',
-      '101,Nadia Karim,nadia.karim@example.com,+1-415-555-0192,192.168.14.88,active,Token sk_live_98aBcDeFgHiJkLmNoPqR',
-      '102,Omar Haddad,omar.haddad@acme.io,+1-212-555-0147,10.0.42.19,active,Card 4532-1190-8842-7741 verified',
-      '103,Nadia Karim,nadia.karim@example.com,+1-415-555-0192,192.168.14.88,active,Duplicate row to remove',
-      '104,Elena Novak,elena.novak@studio.org,+44-207-555-0183,172.16.8.204,pending,JWT eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMDQifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c',
-      '105,Tariq Zayd,tariq.zayd@labs.dev,+1-650-555-0118,203.0.113.54,active,Regular account export',
-    ].join('\n');
-    const bytes = encoder.encode(csvContent);
-    return [
-      {
-        id: 'sample-customers-csv',
-        name: 'synthetic_customers_export.csv',
-        mimeType: 'text/csv',
-        bytes,
-        originalSize: bytes.length,
-        meta: { synthetic: true },
-      },
-    ];
+    return [createSampleCsvArtifact()];
   }
 
   if (packId === 'urls') {
@@ -262,19 +295,19 @@ export async function generateSamplePack(packId: SamplePackId): Promise<FileArti
 
   if (packId === 'markdown') {
     const mdText = [
-      '# ByteLoom v2.0 — Engineering Release Brief',
+      '# ByteLoom v3.0 — Engineering Release Brief',
       '',
       '> Compiled 100% locally in your browser with zero server round-trips.',
       '',
       '## Key Capabilities',
-      '- **30 Client-Side Nodes** across Images, PDF, CSV/JSON, Diff, Privacy, Audio, QR & Cryptography.',
+      '- **40 Client-Side Nodes** across Routing, Images/GIF, PDF.js, SQLite-WASM, OCR, Audio, Video, QR & Vaults.',
       '- **Self-Decrypting HTML Vaults** powered by WebCrypto `AES-256-GCM` + `PBKDF2`.',
       '- **True Bilingual Workbench** supporting English (LTR) and mirrored Arabic (RTL).',
       '',
       '| Metric | Guarantee |',
       '|---|---|',
       '| Outbound File Uploads | `0 B` |',
-      '| Offline Support | Full after load |',
+      '| Offline Support | Full PWA after load |',
       '| License | MIT Open Source |',
     ].join('\n');
     const bytes = encoder.encode(mdText);
@@ -297,7 +330,7 @@ export async function generateSamplePack(packId: SamplePackId): Promise<FileArti
   const envContent = [
     '# Synthetic Local Environment Sample',
     'APP_NAME=ByteLoomDemo',
-    'API_ENDPOINT=https://internal.example.local/v2',
+    'API_ENDPOINT=https://internal.example.local/v3',
     'DATABASE_URL=postgres://demo_user:demo_secret@127.0.0.1:5432/app',
     'STRIPE_WEBHOOK_SECRET=whsec_synthetic_demo_only_not_real',
   ].join('\n');
