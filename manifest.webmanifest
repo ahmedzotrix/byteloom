@@ -1,0 +1,17 @@
+{
+  "name": "ByteLoom — Local Visual File Pipeline Studio",
+  "short_name": "ByteLoom",
+  "description": "40-node local-first visual file processing studio. Images, PDFs, SQLite SQL, OCR, Audio, GIF, PII Redaction & Offline HTML Vaults — 0 B uploaded.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#131416",
+  "theme_color": "#18191B",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
