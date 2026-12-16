@@ -1,19 +1,24 @@
 import { useRef } from 'react';
 import {
+  BookmarkPlus,
   Check,
+  Command,
   Download,
   Github,
   Globe,
   Layers,
+  LayoutGrid,
   Moon,
   Play,
+  Redo2,
   Share2,
   ShieldCheck,
   Sliders,
   Sun,
+  Undo2,
   Upload,
 } from 'lucide-react';
-import { BUILTIN_RECIPES } from '../engine/recipes';
+import { BUILTIN_RECIPES, type SavedLocalRecipe } from '../engine/recipes';
 import type { Locale, ThemeMode } from '../engine/types';
 import { UI_COPY } from '../i18n/translations';
 
@@ -21,10 +26,18 @@ interface TopBarProps {
   locale: Locale;
   theme: ThemeMode;
   activeRecipeId: string;
+  savedRecipes: SavedLocalRecipe[];
   isRunning: boolean;
   copiedLink: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
   onSelectRecipe: (recipeId: string) => void;
   onRunPipeline: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
+  onAutoLayout: () => void;
+  onSaveLocal: () => void;
+  onOpenCommandPalette: () => void;
   onShareLink: () => void;
   onExportJson: () => void;
   onImportJson: (text: string) => void;
@@ -38,10 +51,18 @@ export function TopBar({
   locale,
   theme,
   activeRecipeId,
+  savedRecipes,
   isRunning,
   copiedLink,
+  canUndo,
+  canRedo,
   onSelectRecipe,
   onRunPipeline,
+  onUndo,
+  onRedo,
+  onAutoLayout,
+  onSaveLocal,
+  onOpenCommandPalette,
   onShareLink,
   onExportJson,
   onImportJson,
@@ -55,8 +76,8 @@ export function TopBar({
 
   return (
     <header className="bl-topbar">
-      {/* Start Cluster: Brand + Recipe Switcher */}
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0 w-full sm:w-auto sm:flex-1">
+      {/* Start Cluster: Brand + Recipe Switcher + Run */}
+      <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 w-full sm:w-auto sm:flex-1">
         <div className="flex items-center gap-2 shrink-0">
           <svg
             width="24"
@@ -84,12 +105,12 @@ export function TopBar({
             <circle cx="48" cy="44" r="4.5" fill="#4ADE80" />
             <path d="M35 36C41 36 43 44 48 44" stroke="#D64B24" strokeWidth="3.8" strokeLinecap="round" />
           </svg>
-          <div className="flex items-baseline gap-2">
+          <div className="flex items-baseline gap-1.5">
             <h1 className="text-[15px] font-semibold tracking-tight text-[var(--header-ink)] m-0 leading-none">
               ByteLoom
             </h1>
-            <span className="hidden xl:inline text-[11px] text-[var(--header-muted)] leading-none">
-              {t.brandTagline}
+            <span dir="ltr" className="hidden xl:inline mono text-[10.5px] text-[var(--header-muted)] leading-none">
+              v2.0
             </span>
           </div>
         </div>
@@ -102,13 +123,24 @@ export function TopBar({
             aria-label={t.recipes}
             value={activeRecipeId}
             onChange={(e) => onSelectRecipe(e.target.value)}
-            className="h-8 w-full min-w-0 sm:w-[240px] rounded-md border border-[var(--header-border)] bg-[var(--header-surface)] px-2 sm:px-2.5 text-[12px] sm:text-[12.5px] font-medium text-[var(--header-ink)] cursor-pointer hover:border-[#4B4F58] transition-colors truncate"
+            className="h-8 w-full min-w-0 sm:w-[225px] rounded-md border border-[var(--header-border)] bg-[var(--header-surface)] px-2 sm:px-2.5 text-[12px] sm:text-[12.5px] font-medium text-[var(--header-ink)] cursor-pointer hover:border-[#4B4F58] transition-colors truncate"
           >
-            {BUILTIN_RECIPES.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name[locale]}
-              </option>
-            ))}
+            <optgroup label={t.recipes}>
+              {BUILTIN_RECIPES.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name[locale]}
+                </option>
+              ))}
+            </optgroup>
+            {savedRecipes.length > 0 && (
+              <optgroup label={t.savedRecipesGroup}>
+                {savedRecipes.map((sr) => (
+                  <option key={sr.id} value={`saved:${sr.id}`}>
+                    {sr.title}
+                  </option>
+                ))}
+              </optgroup>
+            )}
             {activeRecipeId === 'custom' && (
               <option value="custom">
                 {locale === 'ar' ? 'وصفة مخصصة' : 'Custom Pipeline'}
@@ -126,12 +158,64 @@ export function TopBar({
           <Play size={13} fill="currentColor" aria-hidden="true" />
           <span>{isRunning ? t.running : t.runPipeline}</span>
         </button>
+
+        {/* Workbench Power Actions (Desktop) */}
+        <div className="hidden lg:flex items-center gap-1 ms-1">
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            className="h-8 px-2 rounded-md border border-[var(--header-border)] bg-[var(--header-surface)] hover:bg-[#31343A] text-[var(--header-muted)] hover:text-[var(--header-ink)] text-[11.5px] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            title={`${t.commandPalette} (Ctrl+K)`}
+            aria-label={t.commandPalette}
+          >
+            <Command size={12} aria-hidden="true" />
+            <span dir="ltr" className="mono text-[10.5px]">Ctrl+K</span>
+          </button>
+          <button
+            type="button"
+            onClick={onUndo}
+            disabled={!canUndo}
+            className="h-8 w-8 rounded-md border border-[var(--header-border)] bg-[var(--header-surface)] hover:bg-[#31343A] disabled:opacity-35 text-[var(--header-ink)] inline-flex items-center justify-center cursor-pointer transition-colors"
+            title={`${t.undo} (Ctrl+Z)`}
+            aria-label={t.undo}
+          >
+            <Undo2 size={13} />
+          </button>
+          <button
+            type="button"
+            onClick={onRedo}
+            disabled={!canRedo}
+            className="h-8 w-8 rounded-md border border-[var(--header-border)] bg-[var(--header-surface)] hover:bg-[#31343A] disabled:opacity-35 text-[var(--header-ink)] inline-flex items-center justify-center cursor-pointer transition-colors"
+            title={`${t.redo} (Ctrl+Shift+Z)`}
+            aria-label={t.redo}
+          >
+            <Redo2 size={13} />
+          </button>
+          <button
+            type="button"
+            onClick={onAutoLayout}
+            className="h-8 w-8 rounded-md border border-[var(--header-border)] bg-[var(--header-surface)] hover:bg-[#31343A] text-[var(--header-ink)] inline-flex items-center justify-center cursor-pointer transition-colors"
+            title={t.autoLayout}
+            aria-label={t.autoLayout}
+          >
+            <LayoutGrid size={13} />
+          </button>
+          <button
+            type="button"
+            onClick={onSaveLocal}
+            className="h-8 w-8 rounded-md border border-[var(--header-border)] bg-[var(--header-surface)] hover:bg-[#31343A] text-[var(--header-ink)] inline-flex items-center justify-center cursor-pointer transition-colors"
+            title={t.saveRecipe}
+            aria-label={t.saveRecipe}
+          >
+            <BookmarkPlus size={13} />
+          </button>
+        </div>
       </div>
 
       {/* End Cluster: Privacy Badge + Share/JSON + Theme/Lang + Mobile Drawers */}
       <div className="flex items-center gap-1.5 shrink-0">
         <div
-          className="hidden lg:inline-flex items-center gap-1.5 h-7 px-2.5 rounded border border-[var(--header-border)] bg-[var(--header-surface)] text-[11px] font-medium text-[#86EFAC] mono"
+          className="hidden 2xl:inline-flex items-center gap-1.5 h-7 px-2.5 rounded border border-[var(--header-border)] bg-[var(--header-surface)] text-[11px] font-medium text-[#86EFAC] mono"
           title={t.privacyBadge}
         >
           <ShieldCheck size={13} aria-hidden="true" />
@@ -145,7 +229,7 @@ export function TopBar({
           title={t.shareRecipe}
         >
           {copiedLink ? <Check size={13} className="text-[#4ADE80]" /> : <Share2 size={13} />}
-          <span className="hidden md:inline">{copiedLink ? t.copiedLink : t.shareRecipe}</span>
+          <span className="hidden xl:inline">{copiedLink ? t.copiedLink : t.shareRecipe}</span>
         </button>
 
         <button
@@ -214,7 +298,6 @@ export function TopBar({
           <Github size={14} />
         </a>
 
-        {/* Responsive Drawer Toggles (<1080px) */}
         <button
           type="button"
           onClick={onToggleMobilePalette}

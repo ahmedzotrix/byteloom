@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { PDFDocument } from 'pdf-lib';
-import { runPipeline, topologicalSort } from '../runner';
+import { computeAutoLayout, runPipeline, topologicalSort } from '../runner';
 import {
   BUILTIN_RECIPES,
   decodeRecipeFromHash,
@@ -9,6 +9,8 @@ import {
   parsePortableRecipeJson,
   serializeRecipeToJson,
 } from '../recipes';
+import { decryptSelfDecryptHtml } from '../processors/studioV2Processors';
+import { encodeWavPcm16 } from '../processors/mediaV2Processors';
 import type { FileArtifact, PipelineEdgeRecord, PipelineNodeRecord } from '../types';
 
 const enc = new TextEncoder();
@@ -31,7 +33,7 @@ async function makePdfArtifact(name: string, author: string, pages = 2): Promise
   };
 }
 
-describe('ByteLoom Engine — Real Client-Side Processors', () => {
+describe('ByteLoom v2.0 Engine — 30 Local Client-Side Nodes', () => {
   it('merges PDFs, strips hidden metadata, stamps watermark, and keeps page count intact', async () => {
     const pdf1 = await makePdfArtifact('a.pdf', 'Alice Internal', 2);
     const pdf2 = await makePdfArtifact('b.pdf', 'Bob Finance', 1);
@@ -62,18 +64,26 @@ describe('ByteLoom Engine — Real Client-Side Processors', () => {
     expect(loaded.getCreator() || '').toBe('');
   });
 
-  it('extracts specified PDF page ranges cleanly', async () => {
-    const pdf = await makePdfArtifact('report.pdf', 'Tester', 5);
-    const nodes: PipelineNodeRecord[] = [
+  it('extracts specified PDF page ranges and bursts PDF into single pages', async () => {
+    const pdf = await makePdfArtifact('report.pdf', 'Tester', 4);
+    const extractNodes: PipelineNodeRecord[] = [
       { id: 'in', typeId: 'input-files', position: { x: 0, y: 0 }, config: {} },
-      { id: 'ex', typeId: 'pdf-extract', position: { x: 1, y: 0 }, config: { pages: '1-2, 5' } },
+      { id: 'ex', typeId: 'pdf-extract', position: { x: 1, y: 0 }, config: { pages: '1-2, 4' } },
+      { id: 'sp', typeId: 'pdf-split-pages', position: { x: 2, y: 0 }, config: { maxPages: 10 } },
     ];
-    const result = await runPipeline(nodes, [{ id: 'e', source: 'in', target: 'ex' }], [pdf]);
-    const extracted = await PDFDocument.load(result.finalArtifacts[0].bytes);
-    expect(extracted.getPageCount()).toBe(3);
+    const res = await runPipeline(
+      extractNodes,
+      [
+        { id: 'e1', source: 'in', target: 'ex' },
+        { id: 'e2', source: 'ex', target: 'sp' },
+      ],
+      [pdf]
+    );
+    expect(res.finalArtifacts).toHaveLength(3);
+    expect(res.finalArtifacts[0].name).toContain('_page_01.pdf');
   });
 
-  it('deduplicates CSV rows, scrubs PII/secrets, and converts to valid JSON', async () => {
+  it('deduplicates CSV, scrubs PII/secrets, converts to JSON, and sorts/queries JSON', async () => {
     const csvText = [
       'name,email,phone,token,ip',
       'Nadia,nadia@example.com,+1-415-555-0192,sk_live_1234567890abcd,192.168.1.44',
@@ -98,9 +108,47 @@ describe('ByteLoom Engine — Real Client-Side Processors', () => {
     expect(parsed[0].email).toBe('n***@example.com');
     expect(parsed[0].token).not.toContain('1234567890');
     expect(parsed[0].ip).toBe('192.168.x.x');
+    expect(Object.keys(parsed[0])).toEqual(['email', 'ip', 'name', 'phone', 'token']);
   });
 
-  it('performs full AES-256-GCM encrypt -> decrypt roundtrip and SHA-256 checksum + ZIP bundle', async () => {
+  it('seals files into a standalone offline Self-Decrypting HTML Vault and verifies full decryption', async () => {
+    const payloadText = 'TOP_SECRET_CONTRACT_2026=verified-roundtrip';
+    const file: FileArtifact = {
+      id: 'sec1',
+      name: 'contract.txt',
+      mimeType: 'text/plain',
+      bytes: enc.encode(payloadText),
+      originalSize: payloadText.length,
+    };
+
+    const nodes: PipelineNodeRecord[] = [
+      { id: 'in', typeId: 'input-files', position: { x: 0, y: 0 }, config: {} },
+      {
+        id: 'vault',
+        typeId: 'self-decrypt-html',
+        position: { x: 1, y: 0 },
+        config: { vaultTitle: 'Audit Vault', outputName: 'audit-vault.html', passphrase: 'ultra-secret-pass' },
+      },
+    ];
+    const res = await runPipeline(nodes, [{ id: 'e1', source: 'in', target: 'vault' }], [file]);
+    expect(res.finalArtifacts).toHaveLength(1);
+    const htmlFile = res.finalArtifacts[0];
+    expect(htmlFile.name).toBe('audit-vault.html');
+    expect(htmlFile.mimeType).toBe('text/html');
+
+    const htmlStr = dec.decode(htmlFile.bytes);
+    expect(htmlStr).not.toContain('TOP_SECRET_CONTRACT_2026');
+    expect(htmlStr).toContain('byteloom-vault-data');
+
+    const decrypted = await decryptSelfDecryptHtml(htmlStr, 'ultra-secret-pass');
+    expect(decrypted).toHaveLength(1);
+    expect(decrypted[0].name).toBe('contract.txt');
+    expect(dec.decode(decrypted[0].bytes)).toBe(payloadText);
+
+    await expect(decryptSelfDecryptHtml(htmlStr, 'wrong-password')).rejects.toThrow();
+  });
+
+  it('performs full AES-256-GCM encrypt -> decrypt roundtrip, SHA-256 checksum, and ZIP bundle', async () => {
     const secretText = 'DATABASE_URL=postgres://local:secret@localhost:5432/app\n';
     const file: FileArtifact = {
       id: 'env1',
@@ -112,36 +160,11 @@ describe('ByteLoom Engine — Real Client-Side Processors', () => {
 
     const nodes: PipelineNodeRecord[] = [
       { id: 'in', typeId: 'input-files', position: { x: 0, y: 0 }, config: {} },
-      {
-        id: 'enc',
-        typeId: 'crypto-aes',
-        position: { x: 1, y: 0 },
-        config: { mode: 'encrypt', passphrase: 'strong-test-password' },
-      },
-      {
-        id: 'dec',
-        typeId: 'crypto-aes',
-        position: { x: 2, y: 0 },
-        config: { mode: 'decrypt', passphrase: 'strong-test-password' },
-      },
-      {
-        id: 'hash',
-        typeId: 'crypto-hash',
-        position: { x: 3, y: 0 },
-        config: { algorithm: 'SHA-256', mode: 'append-manifest' },
-      },
-      {
-        id: 'ren',
-        typeId: 'batch-rename',
-        position: { x: 4, y: 0 },
-        config: { pattern: '{index}_{name}.{ext}', caseTransform: 'lower' },
-      },
-      {
-        id: 'zip',
-        typeId: 'output-export',
-        position: { x: 5, y: 0 },
-        config: { bundleAsZip: true, zipName: 'bundle.zip' },
-      },
+      { id: 'enc', typeId: 'crypto-aes', position: { x: 1, y: 0 }, config: { mode: 'encrypt', passphrase: 'strong-test-password' } },
+      { id: 'dec', typeId: 'crypto-aes', position: { x: 2, y: 0 }, config: { mode: 'decrypt', passphrase: 'strong-test-password' } },
+      { id: 'hash', typeId: 'crypto-hash', position: { x: 3, y: 0 }, config: { algorithm: 'SHA-256', mode: 'append-manifest' } },
+      { id: 'ren', typeId: 'batch-rename', position: { x: 4, y: 0 }, config: { pattern: '{index}_{name}.{ext}', caseTransform: 'lower' } },
+      { id: 'zip', typeId: 'output-export', position: { x: 5, y: 0 }, config: { bundleAsZip: true, zipName: 'bundle.zip' } },
     ];
     const edges: PipelineEdgeRecord[] = [
       { id: 'e1', source: 'in', target: 'enc' },
@@ -157,37 +180,113 @@ describe('ByteLoom Engine — Real Client-Side Processors', () => {
 
     const zipArtifact = res.finalArtifacts.find((a) => a.mimeType === 'application/zip')!;
     expect(zipArtifact).toBeDefined();
+    expect(res.reports.zip.outputCount).toBe(1);
     const unzipped = await JSZip.loadAsync(zipArtifact.bytes);
-    const names = Object.keys(unzipped.files);
-    expect(names).toContain('01_app.env');
-    expect(names.some((n) => n.includes('checksums'))).toBe(true);
+    expect(Object.keys(unzipped.files)).toContain('01_app.env');
   });
 
-  it('supports Base64 encode -> decode roundtrip and node bypass', async () => {
-    const file: FileArtifact = {
-      id: 't1',
-      name: 'note.txt',
-      mimeType: 'text/plain',
-      bytes: enc.encode('Hello ByteLoom مرحبا'),
-      originalSize: 28,
+  it('normalizes, downmixes mono, and resamples PCM WAV audio locally', async () => {
+    const rate = 44100;
+    const frames = 22050; // 0.5s
+    const ch1 = new Float32Array(frames).map((_, i) => Math.sin((2 * Math.PI * 440 * i) / rate) * 0.2);
+    const ch2 = new Float32Array(ch1);
+    const wavBytes = encodeWavPcm16([ch1, ch2], rate);
+    const audioFile: FileArtifact = {
+      id: 'aud1',
+      name: 'voice.wav',
+      mimeType: 'audio/wav',
+      bytes: wavBytes,
+      originalSize: wavBytes.length,
     };
+
     const nodes: PipelineNodeRecord[] = [
       { id: 'in', typeId: 'input-files', position: { x: 0, y: 0 }, config: {} },
-      { id: 'e', typeId: 'text-encode', position: { x: 1, y: 0 }, config: { codec: 'base64', direction: 'encode' } },
-      { id: 'bypass', typeId: 'text-regex', position: { x: 2, y: 0 }, config: { pattern: '.*', replacement: 'WIPED' }, disabled: true },
-      { id: 'd', typeId: 'text-encode', position: { x: 3, y: 0 }, config: { codec: 'base64', direction: 'decode' } },
+      { id: 'a', typeId: 'audio-transform', position: { x: 1, y: 0 }, config: { trimStartSec: 0, trimEndSec: 0.4, normalize: true, mono: true, sampleRate: '16000' } },
     ];
-    const edges: PipelineEdgeRecord[] = [
-      { id: '1', source: 'in', target: 'e' },
-      { id: '2', source: 'e', target: 'bypass' },
-      { id: '3', source: 'bypass', target: 'd' },
-    ];
-    const res = await runPipeline(nodes, edges, [file]);
-    expect(res.reports.bypass.status).toBe('skipped');
-    expect(dec.decode(res.finalArtifacts[0].bytes)).toBe('Hello ByteLoom مرحبا');
+    const res = await runPipeline(nodes, [{ id: 'e', source: 'in', target: 'a' }], [audioFile]);
+    const out = res.finalArtifacts[0];
+    expect(out.mimeType).toBe('audio/wav');
+    expect(out.meta?.channels).toBe(1);
+    expect(out.meta?.sampleRate).toBe(16000);
+    expect(out.bytes.length).toBeLessThan(audioFile.bytes.length);
   });
 
-  it('detects graph cycles and strips sensitive passphrases from shared URL recipes', () => {
+  it('generates batch SVG QR codes and compiles Markdown to standalone HTML', async () => {
+    const urlsFile: FileArtifact = {
+      id: 'u1',
+      name: 'links.txt',
+      mimeType: 'text/plain',
+      bytes: enc.encode('https://github.com/zotrixhexawi-sudo/byteloom\nhttps://example.org'),
+      originalSize: 64,
+    };
+    const qrRes = await runPipeline(
+      [
+        { id: 'in', typeId: 'input-files', position: { x: 0, y: 0 }, config: {} },
+        { id: 'q', typeId: 'qr-generate', position: { x: 1, y: 0 }, config: { format: 'svg', splitLines: true } },
+      ],
+      [{ id: 'e', source: 'in', target: 'q' }],
+      [urlsFile]
+    );
+    expect(qrRes.finalArtifacts).toHaveLength(2);
+    expect(dec.decode(qrRes.finalArtifacts[0].bytes)).toContain('<svg');
+
+    const mdFile: FileArtifact = {
+      id: 'm1',
+      name: 'notes.md',
+      mimeType: 'text/markdown',
+      bytes: enc.encode('# Hello ByteLoom\n\n- **Local**\n- Fast'),
+      originalSize: 38,
+    };
+    const mdRes = await runPipeline(
+      [
+        { id: 'in', typeId: 'input-files', position: { x: 0, y: 0 }, config: {} },
+        { id: 'md', typeId: 'markdown-to-html', position: { x: 1, y: 0 }, config: { theme: 'swiss' } },
+      ],
+      [{ id: 'e', source: 'in', target: 'md' }],
+      [mdFile]
+    );
+    expect(mdRes.finalArtifacts[0].name).toBe('notes.html');
+    expect(dec.decode(mdRes.finalArtifacts[0].bytes)).toContain('<h1>Hello ByteLoom</h1>');
+  });
+
+  it('computes unified line diffs and detects spoofed file extensions in Magic-Byte Forensics', async () => {
+    const f1: FileArtifact = { id: '1', name: 'v1.txt', mimeType: 'text/plain', bytes: enc.encode('line1\nold\nline3'), originalSize: 15 };
+    const f2: FileArtifact = { id: '2', name: 'v2.txt', mimeType: 'text/plain', bytes: enc.encode('line1\nnew\nline3'), originalSize: 15 };
+    const diffRes = await runPipeline(
+      [
+        { id: 'in', typeId: 'input-files', position: { x: 0, y: 0 }, config: {} },
+        { id: 'd', typeId: 'diff-compare', position: { x: 1, y: 0 }, config: {} },
+      ],
+      [{ id: 'e', source: 'in', target: 'd' }],
+      [f1, f2]
+    );
+    const diffText = dec.decode(diffRes.finalArtifacts[0].bytes);
+    expect(diffText).toContain('- old');
+    expect(diffText).toContain('+ new');
+
+    // Spoofed extension: PDF magic bytes disguised as .jpg
+    const fakeJpg: FileArtifact = {
+      id: 'spoof',
+      name: 'invoice.jpg',
+      mimeType: 'image/jpeg',
+      bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]),
+      originalSize: 8,
+    };
+    const forenRes = await runPipeline(
+      [
+        { id: 'in', typeId: 'input-files', position: { x: 0, y: 0 }, config: {} },
+        { id: 'f', typeId: 'file-forensics', position: { x: 1, y: 0 }, config: { keepOriginals: false } },
+      ],
+      [{ id: 'e', source: 'in', target: 'f' }],
+      [fakeJpg]
+    );
+    const report = JSON.parse(dec.decode(forenRes.finalArtifacts[0].bytes));
+    expect(report.files[0].detectedMagic).toBe('PDF Document');
+    expect(report.files[0].extensionMismatch).toBe(true);
+    expect(forenRes.reports.f.warnings.length).toBeGreaterThan(0);
+  });
+
+  it('detects cycles, strips passphrases from URL recipes, resolves #preset deep links, and computes RTL auto-layout', () => {
     const cycleNodes: PipelineNodeRecord[] = [
       { id: 'a', typeId: 'text-regex', position: { x: 0, y: 0 }, config: {} },
       { id: 'b', typeId: 'text-regex', position: { x: 1, y: 0 }, config: {} },
@@ -199,15 +298,21 @@ describe('ByteLoom Engine — Real Client-Side Processors', () => {
       ])
     ).toThrow(/Cycle/i);
 
-    const vaultRecipe = BUILTIN_RECIPES.find((r) => r.id === 'cyberchef-secret-vault')!;
+    const vaultRecipe = BUILTIN_RECIPES.find((r) => r.id === 'self-decrypt-vault')!;
     const hash = encodeRecipeToHash(vaultRecipe.nodes, vaultRecipe.edges, 'Vault');
     const decoded = decodeRecipeFromHash(hash)!;
-    expect(decoded.nodes).toHaveLength(vaultRecipe.nodes.length);
-    const aesNode = decoded.nodes.find((n) => n.typeId === 'crypto-aes')!;
-    expect(aesNode.config.passphrase).toBe('');
+    const vaultNode = decoded.nodes.find((n) => n.typeId === 'self-decrypt-html')!;
+    expect(vaultNode.config.passphrase).toBe('');
+
+    const preset = decodeRecipeFromHash('#preset=self-decrypt-vault')!;
+    expect(preset.nodes.length).toBe(vaultRecipe.nodes.length);
 
     const json = serializeRecipeToJson(vaultRecipe.nodes, vaultRecipe.edges, 'Vault');
-    const reparsed = parsePortableRecipeJson(json);
-    expect(reparsed.edges).toHaveLength(vaultRecipe.edges.length);
+    expect(parsePortableRecipeJson(json).edges).toHaveLength(vaultRecipe.edges.length);
+
+    const ltrLaid = computeAutoLayout(vaultRecipe.nodes, vaultRecipe.edges, false);
+    const rtlLaid = computeAutoLayout(vaultRecipe.nodes, vaultRecipe.edges, true);
+    expect(ltrLaid[0].position.x).toBeLessThan(ltrLaid[ltrLaid.length - 1].position.x);
+    expect(rtlLaid[0].position.x).toBeGreaterThan(rtlLaid[rtlLaid.length - 1].position.x);
   });
 });

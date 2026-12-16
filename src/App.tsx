@@ -19,11 +19,15 @@ import { NODE_MAP } from './engine/registry';
 import {
   BUILTIN_RECIPES,
   decodeRecipeFromHash,
+  deleteSavedLocalRecipe,
   encodeRecipeToHash,
+  loadSavedLocalRecipes,
   parsePortableRecipeJson,
+  saveLocalRecipe,
   serializeRecipeToJson,
+  type SavedLocalRecipe,
 } from './engine/recipes';
-import { runPipeline } from './engine/runner';
+import { computeAutoLayout, runPipeline } from './engine/runner';
 import { generateSamplePack } from './engine/samples';
 import type {
   FileArtifact,
@@ -37,12 +41,18 @@ import type {
 } from './engine/types';
 import { UI_COPY } from './i18n/translations';
 import { BatchDock } from './components/BatchDock';
+import { CommandPalette } from './components/CommandPalette';
 import { InspectorPanel } from './components/InspectorPanel';
 import { NodePalette } from './components/NodePalette';
 import { PipelineNode, type ByteLoomFlowNode } from './components/PipelineNode';
 import { TopBar } from './components/TopBar';
 
 const nodeTypes = { byteloom: PipelineNode };
+
+interface GraphSnapshot {
+  nodes: PipelineNodeRecord[];
+  edges: PipelineEdgeRecord[];
+}
 
 function mirrorPositionsForLocale(
   nodes: PipelineNodeRecord[],
@@ -112,9 +122,13 @@ function WorkbenchInner() {
   const [locale, setLocale] = useState<Locale>('en');
   const [theme, setTheme] = useState<ThemeMode>('light');
   const [activeRecipeId, setActiveRecipeId] = useState<string>(BUILTIN_RECIPES[0].id);
+  const [savedRecipes, setSavedRecipes] = useState<SavedLocalRecipe[]>(() => loadSavedLocalRecipes());
 
   const [nodes, setNodes, onNodesChange] = useNodesState<ByteLoomFlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+
+  const [past, setPast] = useState<GraphSnapshot[]>([]);
+  const [future, setFuture] = useState<GraphSnapshot[]>([]);
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [inspectorTab, setInspectorTab] = useState<'config' | 'output'>('config');
@@ -123,6 +137,7 @@ function WorkbenchInner() {
   const [runResult, setRunResult] = useState<PipelineRunResult | null>(null);
   const [isRunning, setIsRunning] = useState(false);
 
+  const [cmdOpen, setCmdOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [mobilePaletteOpen, setMobilePaletteOpen] = useState(false);
@@ -137,7 +152,6 @@ function WorkbenchInner() {
     toastTimer.current = window.setTimeout(() => setToast(null), 3200);
   }, []);
 
-  // Sync HTML dir, lang, and theme attributes
   useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
@@ -147,6 +161,29 @@ function WorkbenchInner() {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
+  const toPipelineRecords = useCallback((): GraphSnapshot => {
+    const pNodes: PipelineNodeRecord[] = nodes.map((n) => ({
+      id: n.id,
+      typeId: n.data.typeId,
+      position: n.position,
+      config: n.data.config,
+      disabled: n.data.disabled,
+    }));
+    const pEdges: PipelineEdgeRecord[] = edges.map((e) => ({
+      id: e.id,
+      source: e.source,
+      target: e.target,
+    }));
+    return { nodes: pNodes, edges: pEdges };
+  }, [edges, nodes]);
+
+  const pushHistory = useCallback(() => {
+    const snap = toPipelineRecords();
+    if (snap.nodes.length === 0) return;
+    setPast((prev) => [...prev.slice(-24), snap]);
+    setFuture([]);
+  }, [toPipelineRecords]);
+
   const loadGraph = useCallback(
     (rawNodes: PipelineNodeRecord[], rawEdges: PipelineEdgeRecord[], targetLocale: Locale) => {
       const positioned = mirrorPositionsForLocale(rawNodes, targetLocale);
@@ -154,38 +191,56 @@ function WorkbenchInner() {
       setEdges(toFlowEdges(rawEdges, false));
       setReports({});
       setRunResult(null);
+      setPast([]);
+      setFuture([]);
       setSelectedNodeId(positioned[1]?.id ?? positioned[0]?.id ?? null);
       setInspectorTab('config');
-      window.setTimeout(() => fitView({ padding: 0.2, duration: 240 }), 40);
+      window.setTimeout(() => fitView({ padding: 0.18, duration: 240 }), 45);
     },
     [fitView, setEdges, setNodes]
   );
 
-  // Initial load: check shareable #recipe= hash, else load starter recipe + real synthetic demo pack
+  // Initial load & live hashchange support for #preset= or #recipe= deep links
   useEffect(() => {
-    const shared = decodeRecipeFromHash(window.location.hash);
-    if (shared) {
-      setActiveRecipeId('custom');
-      loadGraph(shared.nodes, shared.edges, 'en');
-      void generateSamplePack('images').then(setSourceFiles);
-      return;
-    }
-    const starter = BUILTIN_RECIPES[0];
-    setActiveRecipeId(starter.id);
-    loadGraph(starter.nodes, starter.edges, 'en');
-    void generateSamplePack(starter.samplePack).then(setSourceFiles);
+    const applyFromHash = (fallbackToStarter: boolean) => {
+      const hash = window.location.hash;
+      const presetMatch = hash.match(/preset=([a-z0-9-]+)/i);
+      if (presetMatch) {
+        const preset = BUILTIN_RECIPES.find((r) => r.id === presetMatch[1]);
+        if (preset) {
+          setActiveRecipeId(preset.id);
+          loadGraph(preset.nodes, preset.edges, locale);
+          void generateSamplePack(preset.samplePack).then(setSourceFiles);
+          return;
+        }
+      }
+      const shared = decodeRecipeFromHash(hash);
+      if (shared) {
+        setActiveRecipeId('custom');
+        loadGraph(shared.nodes, shared.edges, locale);
+        void generateSamplePack('images').then(setSourceFiles);
+        return;
+      }
+      if (fallbackToStarter) {
+        const starter = BUILTIN_RECIPES[0];
+        setActiveRecipeId(starter.id);
+        loadGraph(starter.nodes, starter.edges, 'en');
+        void generateSamplePack(starter.samplePack).then(setSourceFiles);
+      }
+    };
+
+    applyFromHash(true);
+    const onHash = () => applyFromHash(false);
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadGraph]);
 
-  // Keep node data synchronized and refresh React Flow handle anchors when locale flips LTR <-> RTL
   useEffect(() => {
     setNodes((prev) =>
       prev.map((n) => ({
         ...n,
-        data: {
-          ...n.data,
-          locale,
-          report: reports[n.id],
-        },
+        data: { ...n.data, locale, report: reports[n.id] },
       }))
     );
   }, [locale, reports, setNodes]);
@@ -202,27 +257,45 @@ function WorkbenchInner() {
     return () => window.clearTimeout(timer);
   }, [locale, getNodes, updateNodeInternals, fitView]);
 
-  const toPipelineRecords = useCallback((): {
-    pNodes: PipelineNodeRecord[];
-    pEdges: PipelineEdgeRecord[];
-  } => {
-    const pNodes: PipelineNodeRecord[] = nodes.map((n) => ({
-      id: n.id,
-      typeId: n.data.typeId,
-      position: n.position,
-      config: n.data.config,
-      disabled: n.data.disabled,
-    }));
-    const pEdges: PipelineEdgeRecord[] = edges.map((e) => ({
-      id: e.id,
-      source: e.source,
-      target: e.target,
-    }));
-    return { pNodes, pEdges };
-  }, [edges, nodes]);
+  const handleUndo = useCallback(() => {
+    if (past.length === 0) return;
+    const previous = past[past.length - 1];
+    const current = toPipelineRecords();
+    setPast((p) => p.slice(0, -1));
+    setFuture((f) => [current, ...f.slice(0, 24)]);
+    setNodes(toFlowNodes(previous.nodes, locale, reports));
+    setEdges(toFlowEdges(previous.edges, false));
+  }, [locale, past, reports, setEdges, setNodes, toPipelineRecords]);
+
+  const handleRedo = useCallback(() => {
+    if (future.length === 0) return;
+    const next = future[0];
+    const current = toPipelineRecords();
+    setFuture((f) => f.slice(1));
+    setPast((p) => [...p, current]);
+    setNodes(toFlowNodes(next.nodes, locale, reports));
+    setEdges(toFlowEdges(next.edges, false));
+  }, [future, locale, reports, setEdges, setNodes, toPipelineRecords]);
+
+  const handleAutoLayout = useCallback(() => {
+    pushHistory();
+    const snap = toPipelineRecords();
+    const arranged = computeAutoLayout(snap.nodes, snap.edges, locale === 'ar');
+    setNodes(toFlowNodes(arranged, locale, reports));
+    window.setTimeout(() => fitView({ padding: 0.18, duration: 220 }), 50);
+  }, [fitView, locale, pushHistory, reports, setNodes, toPipelineRecords]);
 
   const handleSelectRecipe = useCallback(
     async (recipeId: string) => {
+      if (recipeId.startsWith('saved:')) {
+        const sid = recipeId.slice(6);
+        const saved = savedRecipes.find((r) => r.id === sid);
+        if (saved) {
+          setActiveRecipeId(recipeId);
+          loadGraph(saved.nodes, saved.edges, locale);
+        }
+        return;
+      }
       const found = BUILTIN_RECIPES.find((r) => r.id === recipeId);
       if (!found) return;
       setActiveRecipeId(found.id);
@@ -230,12 +303,22 @@ function WorkbenchInner() {
       const samples = await generateSamplePack(found.samplePack);
       setSourceFiles(samples);
     },
-    [loadGraph, locale]
+    [loadGraph, locale, savedRecipes]
   );
+
+  const handleSaveLocal = useCallback(() => {
+    const snap = toPipelineRecords();
+    const canonical = locale === 'ar' ? mirrorPositionsForLocale(snap.nodes, 'ar') : snap.nodes;
+    const currentName =
+      BUILTIN_RECIPES.find((r) => r.id === activeRecipeId)?.name[locale] ||
+      `Pipeline ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    const updated = saveLocalRecipe(`${currentName} (Local)`, canonical, snap.edges);
+    setSavedRecipes(updated);
+    showToast(t.savedToast);
+  }, [activeRecipeId, locale, showToast, t.savedToast, toPipelineRecords]);
 
   const handleToggleLocale = useCallback(() => {
     const nextLocale: Locale = locale === 'en' ? 'ar' : 'en';
-    // Mirror current canvas X coordinates around their bounding center so flow direction flips naturally
     setNodes((prev) => {
       if (prev.length <= 1) return prev;
       const xs = prev.map((n) => n.position.x);
@@ -248,8 +331,7 @@ function WorkbenchInner() {
       }));
     });
     setLocale(nextLocale);
-    window.setTimeout(() => fitView({ padding: 0.2, duration: 220 }), 50);
-  }, [fitView, locale, setNodes]);
+  }, [locale, setNodes]);
 
   const handleRunPipeline = useCallback(async () => {
     if (isRunning) return;
@@ -266,16 +348,15 @@ function WorkbenchInner() {
         setSourceFiles(activeFiles);
       }
 
-      const { pNodes, pEdges } = toPipelineRecords();
-      const result = await runPipeline(pNodes, pEdges, activeFiles, (rep) => {
+      const snap = toPipelineRecords();
+      const result = await runPipeline(snap.nodes, snap.edges, activeFiles, (rep) => {
         setReports((prev) => ({ ...prev, [rep.nodeId]: rep }));
       });
       setRunResult(result);
 
-      // Select output node and switch inspector to Output tab so user sees instant before/after proof
       const outputNode =
-        pNodes.find((n) => n.typeId === 'output-export') ??
-        pNodes[pNodes.length - 1] ??
+        snap.nodes.find((n) => n.typeId === 'output-export') ??
+        snap.nodes[snap.nodes.length - 1] ??
         null;
       if (outputNode) {
         setSelectedNodeId(outputNode.id);
@@ -289,22 +370,38 @@ function WorkbenchInner() {
     }
   }, [activeRecipeId, isRunning, setEdges, showToast, sourceFiles, toPipelineRecords]);
 
-  // Keyboard shortcut Ctrl+Enter / Cmd+Enter to execute pipeline
+  // Global keyboard shortcuts: Ctrl+Enter (Run), Ctrl+K (Command Palette), Ctrl+Z / Ctrl+Shift+Z (Undo/Redo)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      if (e.key === 'Enter') {
         e.preventDefault();
         void handleRunPipeline();
+      } else if (e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      } else if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        const tag = (e.target as HTMLElement)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        e.preventDefault();
+        handleUndo();
+      } else if ((e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y') {
+        const tag = (e.target as HTMLElement)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        e.preventDefault();
+        handleRedo();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleRunPipeline]);
+  }, [handleRedo, handleRunPipeline, handleUndo]);
 
   const handleAddNode = useCallback(
     (typeId: NodeTypeId, dropPosition?: { x: number; y: number }) => {
       const def = NODE_MAP[typeId];
       if (!def) return;
+      pushHistory();
       const newId = `node-${Date.now().toString(36)}`;
       const dirSign = locale === 'ar' ? -1 : 1;
 
@@ -345,11 +442,12 @@ function WorkbenchInner() {
       setInspectorTab('config');
       setActiveRecipeId('custom');
     },
-    [locale, nodes, selectedNodeId, setEdges, setNodes]
+    [locale, nodes, pushHistory, selectedNodeId, setEdges, setNodes]
   );
 
   const onConnect = useCallback(
     (connection: Connection) => {
+      pushHistory();
       setEdges((eds) =>
         addEdge(
           {
@@ -361,7 +459,7 @@ function WorkbenchInner() {
       );
       setActiveRecipeId('custom');
     },
-    [setEdges]
+    [pushHistory, setEdges]
   );
 
   const handleUpdateConfig = useCallback(
@@ -379,23 +477,25 @@ function WorkbenchInner() {
 
   const handleToggleDisabled = useCallback(
     (nodeId: string) => {
+      pushHistory();
       setNodes((prev) =>
         prev.map((n) =>
           n.id === nodeId ? { ...n, data: { ...n.data, disabled: !n.data.disabled } } : n
         )
       );
     },
-    [setNodes]
+    [pushHistory, setNodes]
   );
 
   const handleDeleteNode = useCallback(
     (nodeId: string) => {
+      pushHistory();
       setNodes((prev) => prev.filter((n) => n.id !== nodeId));
       setEdges((prev) => prev.filter((e) => e.source !== nodeId && e.target !== nodeId));
       if (selectedNodeId === nodeId) setSelectedNodeId(null);
       setActiveRecipeId('custom');
     },
-    [selectedNodeId, setEdges, setNodes]
+    [pushHistory, selectedNodeId, setEdges, setNodes]
   );
 
   const handleAddFiles = useCallback(async (fileList: FileList) => {
@@ -424,9 +524,9 @@ function WorkbenchInner() {
   }, [activeRecipeId, showToast, t.sampleLoadedToast]);
 
   const handleShareLink = useCallback(async () => {
-    const { pNodes, pEdges } = toPipelineRecords();
-    const canonicalNodes = locale === 'ar' ? mirrorPositionsForLocale(pNodes, 'ar') : pNodes;
-    const hash = encodeRecipeToHash(canonicalNodes, pEdges, 'Shared ByteLoom Recipe');
+    const snap = toPipelineRecords();
+    const canonicalNodes = locale === 'ar' ? mirrorPositionsForLocale(snap.nodes, 'ar') : snap.nodes;
+    const hash = encodeRecipeToHash(canonicalNodes, snap.edges, 'Shared ByteLoom Recipe');
     const url = `${window.location.origin}${window.location.pathname}${hash}`;
     window.history.replaceState(null, '', hash);
     try {
@@ -440,9 +540,9 @@ function WorkbenchInner() {
   }, [locale, showToast, t.shareNoteNoPassphrase, toPipelineRecords]);
 
   const handleExportJson = useCallback(() => {
-    const { pNodes, pEdges } = toPipelineRecords();
-    const canonicalNodes = locale === 'ar' ? mirrorPositionsForLocale(pNodes, 'ar') : pNodes;
-    const json = serializeRecipeToJson(canonicalNodes, pEdges, 'ByteLoom Recipe');
+    const snap = toPipelineRecords();
+    const canonicalNodes = locale === 'ar' ? mirrorPositionsForLocale(snap.nodes, 'ar') : snap.nodes;
+    const json = serializeRecipeToJson(canonicalNodes, snap.edges, 'ByteLoom Recipe');
     const bytes = new TextEncoder().encode(json);
     downloadArtifact({
       id: 'recipe-export',
@@ -491,10 +591,18 @@ function WorkbenchInner() {
         locale={locale}
         theme={theme}
         activeRecipeId={activeRecipeId}
+        savedRecipes={savedRecipes}
         isRunning={isRunning}
         copiedLink={copiedLink}
+        canUndo={past.length > 0}
+        canRedo={future.length > 0}
         onSelectRecipe={(id) => void handleSelectRecipe(id)}
         onRunPipeline={() => void handleRunPipeline()}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        onAutoLayout={handleAutoLayout}
+        onSaveLocal={handleSaveLocal}
+        onOpenCommandPalette={() => setCmdOpen(true)}
         onShareLink={() => void handleShareLink()}
         onExportJson={handleExportJson}
         onImportJson={handleImportJson}
@@ -552,7 +660,7 @@ function WorkbenchInner() {
               onPaneClick={() => setSelectedNodeId(null)}
               fitView
               minZoom={0.25}
-              fitViewOptions={{ padding: 0.2 }}
+              fitViewOptions={{ padding: 0.18 }}
               proOptions={{ hideAttribution: true }}
             >
               <Background
@@ -609,6 +717,22 @@ function WorkbenchInner() {
           onDownloadArtifact={downloadArtifact}
         />
       </main>
+
+      <CommandPalette
+        open={cmdOpen}
+        locale={locale}
+        savedRecipes={savedRecipes}
+        onClose={() => setCmdOpen(false)}
+        onAddNode={(typeId) => handleAddNode(typeId)}
+        onSelectRecipe={(id) => void handleSelectRecipe(id)}
+        onLoadSavedRecipe={(sr) => {
+          setActiveRecipeId(`saved:${sr.id}`);
+          loadGraph(sr.nodes, sr.edges, locale);
+        }}
+        onDeleteSavedRecipe={(id) => setSavedRecipes(deleteSavedLocalRecipe(id))}
+        onRunPipeline={() => void handleRunPipeline()}
+        onAutoLayout={handleAutoLayout}
+      />
     </div>
   );
 }

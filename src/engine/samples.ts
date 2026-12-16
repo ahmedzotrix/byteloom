@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { encodeWavPcm16 } from './processors/mediaV2Processors';
 import type { FileArtifact, SamplePackId } from './types';
 
 const encoder = new TextEncoder();
@@ -17,11 +18,9 @@ async function createEditorialPosterPng(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas unavailable');
 
-  // Rich paper background + architectural geometric print
   ctx.fillStyle = palette.bg;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle grid texture so PNG has realistic entropy (~100-220 KB) and compresses cleanly to WebP
   ctx.fillStyle = 'rgba(24,25,27,0.06)';
   for (let y = 32; y < h; y += 36) {
     for (let x = 32; x < w; x += 36) {
@@ -29,7 +28,6 @@ async function createEditorialPosterPng(
     }
   }
 
-  // Swiss architectural blocks
   ctx.fillStyle = palette.block;
   ctx.fillRect(92, 92, 640, 876);
 
@@ -41,7 +39,6 @@ async function createEditorialPosterPng(
   ctx.fillStyle = palette.ink;
   ctx.fillRect(820, 620, 688, 220);
 
-  // Geometric contour rings for crisp photographic/print test detail
   ctx.strokeStyle = palette.bg;
   ctx.lineWidth = 4;
   for (let r = 60; r <= 220; r += 40) {
@@ -50,7 +47,6 @@ async function createEditorialPosterPng(
     ctx.stroke();
   }
 
-  // Sharp typography
   ctx.fillStyle = palette.ink;
   ctx.font = '700 72px system-ui, -apple-system, sans-serif';
   ctx.fillText(title, 148, 260);
@@ -63,7 +59,6 @@ async function createEditorialPosterPng(
   ctx.font = '400 26px monospace';
   ctx.fillText('LOCAL PROCESSING DEMO ASSET', 864, 772);
 
-  // Diagonal micro-hatching in lower left
   ctx.strokeStyle = palette.accent;
   ctx.lineWidth = 3;
   for (let i = 0; i < 18; i++) {
@@ -106,13 +101,7 @@ async function createSamplePdf(
 
   for (let p = 1; p <= 2; p++) {
     const page = doc.addPage([595.28, 841.89]);
-    page.drawRectangle({
-      x: 48,
-      y: 745,
-      width: 499,
-      height: 4,
-      color: rgb(0.83, 0.28, 0.12),
-    });
+    page.drawRectangle({ x: 48, y: 745, width: 499, height: 4, color: rgb(0.83, 0.28, 0.12) });
     page.drawText(`${heading} — Page ${p}`, {
       x: 48,
       y: 766,
@@ -130,13 +119,7 @@ async function createSamplePdf(
 
     let y = 668;
     for (const line of bodyLines) {
-      page.drawText(line, {
-        x: 48,
-        y,
-        size: 12,
-        font: regular,
-        color: rgb(0.14, 0.15, 0.16),
-      });
+      page.drawText(line, { x: 48, y, size: 12, font: regular, color: rgb(0.14, 0.15, 0.16) });
       y -= 24;
     }
   }
@@ -149,6 +132,39 @@ async function createSamplePdf(
     bytes,
     originalSize: bytes.length,
     meta: { pages: 2, author, synthetic: true },
+  };
+}
+
+function createSyntheticAudioWav(): FileArtifact {
+  const sampleRate = 44100;
+  const durationSec = 2.4;
+  const total = Math.floor(sampleRate * durationSec);
+  const left = new Float32Array(total);
+  const right = new Float32Array(total);
+  const notes = [261.63, 329.63, 392.0, 523.25]; // Warm C-major chord arpeggio (intentionally quiet ~0.22 peak so normalization shines)
+
+  for (let i = 0; i < total; i++) {
+    const t = i / sampleRate;
+    const step = Math.min(notes.length - 1, Math.floor(t / 0.55));
+    const localT = t - step * 0.55;
+    const env = Math.exp(-localT * 3.8) * Math.min(1, localT * 45);
+    const freq = notes[step];
+    const sig =
+      (Math.sin(2 * Math.PI * freq * t) * 0.65 + Math.sin(2 * Math.PI * freq * 2 * t) * 0.25) *
+      env *
+      0.24;
+    left[i] = sig;
+    right[i] = sig * 0.92;
+  }
+
+  const bytes = encodeWavPcm16([left, right], sampleRate);
+  return {
+    id: 'sample-voice-chime',
+    name: 'quiet_studio_recording.wav',
+    mimeType: 'audio/wav',
+    bytes,
+    originalSize: bytes.length,
+    meta: { durationSec, sampleRate, channels: 2, synthetic: true },
   };
 }
 
@@ -222,6 +238,60 @@ export async function generateSamplePack(packId: SamplePackId): Promise<FileArti
         meta: { synthetic: true },
       },
     ];
+  }
+
+  if (packId === 'urls') {
+    const urlsText = [
+      '# Synthetic QR Batch Links',
+      'https://github.com/zotrixhexawi-sudo/byteloom',
+      'https://zotrixhexawi-sudo.github.io/byteloom/',
+      'https://github.com/zotrixhexawi-sudo',
+    ].join('\n');
+    const bytes = encoder.encode(urlsText);
+    return [
+      {
+        id: 'sample-urls',
+        name: 'campaign_links.txt',
+        mimeType: 'text/plain',
+        bytes,
+        originalSize: bytes.length,
+        meta: { synthetic: true },
+      },
+    ];
+  }
+
+  if (packId === 'markdown') {
+    const mdText = [
+      '# ByteLoom v2.0 — Engineering Release Brief',
+      '',
+      '> Compiled 100% locally in your browser with zero server round-trips.',
+      '',
+      '## Key Capabilities',
+      '- **30 Client-Side Nodes** across Images, PDF, CSV/JSON, Diff, Privacy, Audio, QR & Cryptography.',
+      '- **Self-Decrypting HTML Vaults** powered by WebCrypto `AES-256-GCM` + `PBKDF2`.',
+      '- **True Bilingual Workbench** supporting English (LTR) and mirrored Arabic (RTL).',
+      '',
+      '| Metric | Guarantee |',
+      '|---|---|',
+      '| Outbound File Uploads | `0 B` |',
+      '| Offline Support | Full after load |',
+      '| License | MIT Open Source |',
+    ].join('\n');
+    const bytes = encoder.encode(mdText);
+    return [
+      {
+        id: 'sample-md',
+        name: 'release-brief.md',
+        mimeType: 'text/markdown',
+        bytes,
+        originalSize: bytes.length,
+        meta: { synthetic: true },
+      },
+    ];
+  }
+
+  if (packId === 'audio') {
+    return [createSyntheticAudioWav()];
   }
 
   const envContent = [

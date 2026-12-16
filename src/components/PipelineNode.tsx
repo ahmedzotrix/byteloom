@@ -38,12 +38,20 @@ function summarizeConfig(
     }
     case 'image-watermark':
       return `${ltr(`"${String(config.text || '').slice(0, 16)}"`)} · ${ltr(`${config.opacity}%`)}`;
+    case 'image-crop-pad':
+      return ltr(`${String(config.aspectRatio || '1:1')} · ${String(config.fitMode || 'cover')}`);
+    case 'image-collage':
+      return ar
+        ? `${ltr(`${config.columns}×`)} · ${ltr(String(config.outputName || 'sheet.png'))}`
+        : `${config.columns}-col · ${String(config.outputName || 'sheet.png')}`;
     case 'image-filter':
       return ltr(`${String(config.filter)} · ${config.rotate}°`);
     case 'pdf-merge':
       return ltr(String(config.outputName || 'merged.pdf'));
     case 'pdf-extract':
       return ar ? `صفحات ${ltr(String(config.pages || '1'))}` : `Pages ${String(config.pages || '1')}`;
+    case 'pdf-split-pages':
+      return ar ? `تفكيك ≤ ${ltr(String(config.maxPages || 25))} صفحة` : `Burst ≤ ${String(config.maxPages || 25)} pages`;
     case 'pdf-strip-meta':
       return ar
         ? config.clearDates
@@ -66,6 +74,10 @@ function summarizeConfig(
           : 'Compact JSON';
     case 'json-to-csv':
       return config.delimiter === '\t' ? 'TSV (Tab)' : `CSV (${String(config.delimiter || ',')})`;
+    case 'json-format-query':
+      return config.queryPath
+        ? ltr(`${String(config.mode)} · ${String(config.queryPath)}`)
+        : ltr(`${String(config.mode)}${config.sortKeys ? ' · sorted' : ''}`);
     case 'data-dedupe-filter':
       return config.dedupeColumn
         ? ar
@@ -74,8 +86,20 @@ function summarizeConfig(
         : ar
           ? 'صفوف فريدة'
           : 'Unique rows';
+    case 'diff-compare':
+      return ar ? 'مقارنة سطرية (Unified)' : 'Line-by-line Unified Diff';
     case 'pii-redact':
       return ar ? `الوضع: ${ltr(String(config.mode || 'mask'))}` : `Mode: ${String(config.mode || 'mask')}`;
+    case 'file-forensics':
+      return ar ? 'البصمة الثنائية + الإنتروبيا' : 'Magic bytes + Entropy + SHA';
+    case 'self-decrypt-html':
+      return ltr(`AES-256 · ${String(config.outputName || 'vault.html')}`);
+    case 'qr-generate':
+      return ltr(`QR ${String(config.format || 'png').toUpperCase()} · EC-${String(config.errorCorrection || 'M')}`);
+    case 'markdown-to-html':
+      return ltr(`HTML · ${String(config.theme || 'swiss')}`);
+    case 'audio-transform':
+      return ltr(`WAV · ${config.normalize ? '-1 dB' : 'raw'}${config.mono ? ' · Mono' : ''}`);
     case 'text-encode':
       return ltr(`${String(config.direction)} · ${String(config.codec).toUpperCase()}`);
     case 'text-regex':

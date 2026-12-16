@@ -46,7 +46,13 @@
   --cat-data: #1B7A54;
   --cat-privacy: #9E2A4B;
   --cat-crypto: #9A6510;
+  --cat-media: #0F766E;
   --cat-output: #2C2E33;
+
+  --diff-add-bg: #E4F4EA;
+  --diff-add-ink: #166534;
+  --diff-del-bg: #FDECEC;
+  --diff-del-ink: #991B1B;
 
   --edge-stroke: #8E8B82;
   --edge-active: #C8401B;
@@ -93,7 +99,13 @@
   --cat-data: #4ADE80;
   --cat-privacy: #F47296;
   --cat-crypto: #FBBF24;
+  --cat-media: #2DD4BF;
   --cat-output: #CBD5E1;
+
+  --diff-add-bg: #132A1C;
+  --diff-add-ink: #86EFAC;
+  --diff-del-bg: #311717;
+  --diff-del-ink: #FCA5A5;
 
   --edge-stroke: #6E7482;
   --edge-active: #F27D59;

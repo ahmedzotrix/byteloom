@@ -77,6 +77,17 @@ export const UI_COPY: Record<
     syntheticTag: string;
     openGitHub: string;
     addToCanvas: string;
+    undo: string;
+    redo: string;
+    autoLayout: string;
+    commandPalette: string;
+    cmdPlaceholder: string;
+    saveRecipe: string;
+    savedRecipesGroup: string;
+    savedToast: string;
+    openHtmlTab: string;
+    audioPreviewLabel: string;
+    noCmdResults: string;
   }
 > = {
   en: {
@@ -132,6 +143,17 @@ export const UI_COPY: Record<
     syntheticTag: 'Synthetic demo',
     openGitHub: 'GitHub',
     addToCanvas: 'Add node',
+    undo: 'Undo',
+    redo: 'Redo',
+    autoLayout: 'Tidy Layout',
+    commandPalette: 'Quick Command',
+    cmdPlaceholder: 'Search 30 nodes, 8 recipes, or actions…',
+    saveRecipe: 'Save Locally',
+    savedRecipesGroup: 'Saved Locally',
+    savedToast: 'Pipeline saved locally in your browser.',
+    openHtmlTab: 'Open Live in New Tab',
+    audioPreviewLabel: 'Local WAV Audio Preview',
+    noCmdResults: 'No matching nodes or commands.',
   },
   ar: {
     brandTagline: 'معالجة الملفات البصرية محلياً',
@@ -186,5 +208,16 @@ export const UI_COPY: Record<
     syntheticTag: 'عينة تجريبية',
     openGitHub: 'GitHub',
     addToCanvas: 'إضافة عقدة',
+    undo: 'تراجع',
+    redo: 'إعادة',
+    autoLayout: 'ترتيب تلقائي',
+    commandPalette: 'أوامر سريعة',
+    cmdPlaceholder: 'ابحث في 30 عقدة و 8 وصفات أو أوامر…',
+    saveRecipe: 'حفظ محلياً',
+    savedRecipesGroup: 'الوصفات المحفوظة محلياً',
+    savedToast: 'تم حفظ المسار محلياً داخل متصفحك.',
+    openHtmlTab: 'فتح حي في تبويب جديد',
+    audioPreviewLabel: 'معاينة الصوت المحلي WAV',
+    noCmdResults: 'لا توجد نتائج مطابقة.',
   },
 };

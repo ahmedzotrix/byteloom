@@ -7,6 +7,7 @@ export const CATEGORY_ORDER: NodeCategory[] = [
   'data',
   'privacy',
   'crypto',
+  'media',
   'output',
 ];
 
@@ -30,19 +31,24 @@ export const CATEGORY_META: Record<
     badgeClass: 'cat-pdf',
   },
   data: {
-    label: { en: 'CSV & JSON', ar: 'البيانات' },
+    label: { en: 'CSV, JSON & Diff', ar: 'البيانات والمقارنة' },
     colorVar: 'var(--cat-data)',
     badgeClass: 'cat-data',
   },
   privacy: {
-    label: { en: 'Privacy', ar: 'الخصوصية' },
+    label: { en: 'Privacy & Forensics', ar: 'الخصوصية والفحص' },
     colorVar: 'var(--cat-privacy)',
     badgeClass: 'cat-privacy',
   },
   crypto: {
-    label: { en: 'Text & Crypto', ar: 'النصوص والتشفير' },
+    label: { en: 'Crypto & Vaults', ar: 'التشفير والخزائن' },
     colorVar: 'var(--cat-crypto)',
     badgeClass: 'cat-crypto',
+  },
+  media: {
+    label: { en: 'Audio, QR & Docs', ar: 'الصوت و QR والمستندات' },
+    colorVar: 'var(--cat-media)',
+    badgeClass: 'cat-media',
   },
   output: {
     label: { en: 'Output', ar: 'التصدير' },
@@ -64,9 +70,7 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     accepts: 'none',
     hasInput: false,
     hasOutput: true,
-    defaultConfig: {
-      filterExt: '',
-    },
+    defaultConfig: { filterExt: '' },
     params: [
       {
         key: 'filterExt',
@@ -80,6 +84,7 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
       },
     ],
   },
+  // --- IMAGES (6) ---
   {
     typeId: 'image-resize',
     category: 'image',
@@ -92,33 +97,11 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     accepts: 'image',
     hasInput: true,
     hasOutput: true,
-    defaultConfig: {
-      maxWidth: 1080,
-      maxHeight: 1080,
-      maintainAspect: true,
-    },
+    defaultConfig: { maxWidth: 1080, maxHeight: 1080, maintainAspect: true },
     params: [
-      {
-        key: 'maxWidth',
-        type: 'number',
-        label: { en: 'Max Width (px)', ar: 'أقصى عرض (بكسل)' },
-        min: 64,
-        max: 8192,
-        step: 10,
-      },
-      {
-        key: 'maxHeight',
-        type: 'number',
-        label: { en: 'Max Height (px)', ar: 'أقصى ارتفاع (بكسل)' },
-        min: 64,
-        max: 8192,
-        step: 10,
-      },
-      {
-        key: 'maintainAspect',
-        type: 'toggle',
-        label: { en: 'Preserve Aspect Ratio', ar: 'الحفاظ على نسبة الأبعاد' },
-      },
+      { key: 'maxWidth', type: 'number', label: { en: 'Max Width (px)', ar: 'أقصى عرض (بكسل)' }, min: 64, max: 8192, step: 10 },
+      { key: 'maxHeight', type: 'number', label: { en: 'Max Height (px)', ar: 'أقصى ارتفاع (بكسل)' }, min: 64, max: 8192, step: 10 },
+      { key: 'maintainAspect', type: 'toggle', label: { en: 'Preserve Aspect Ratio', ar: 'الحفاظ على نسبة الأبعاد' } },
     ],
   },
   {
@@ -133,10 +116,7 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     accepts: 'image',
     hasInput: true,
     hasOutput: true,
-    defaultConfig: {
-      format: 'image/webp',
-      quality: 82,
-    },
+    defaultConfig: { format: 'image/webp', quality: 82 },
     params: [
       {
         key: 'format',
@@ -148,14 +128,65 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
           { value: 'image/png', label: { en: 'PNG (Lossless)', ar: 'PNG (بدون فقدان)' } },
         ],
       },
+      { key: 'quality', type: 'range', label: { en: 'Compression Quality (%)', ar: 'جودة الضغط (%)' }, min: 10, max: 100, step: 2 },
+    ],
+  },
+  {
+    typeId: 'image-crop-pad',
+    category: 'image',
+    icon: 'Crop',
+    label: { en: 'Aspect Crop & Pad', ar: 'قص وتأطير بنسبة عرض' },
+    shortDesc: {
+      en: 'Frames images to exact 1:1, 16:9, 9:16, or 4:5 ratios via cover crop or matte pad.',
+      ar: 'يضبط الصور بدقة لنسب 1:1 أو 16:9 أو 9:16 أو 4:5 بالقص أو التأطير.',
+    },
+    accepts: 'image',
+    hasInput: true,
+    hasOutput: true,
+    defaultConfig: { aspectRatio: '1:1', fitMode: 'cover', matteColor: '#18191B' },
+    params: [
       {
-        key: 'quality',
-        type: 'range',
-        label: { en: 'Compression Quality (%)', ar: 'جودة الضغط (%)' },
-        min: 10,
-        max: 100,
-        step: 2,
+        key: 'aspectRatio',
+        type: 'select',
+        label: { en: 'Target Aspect Ratio', ar: 'نسبة العرض للارتفاع' },
+        options: [
+          { value: '1:1', label: { en: '1:1 Square (1080×1080)', ar: '1:1 مربع (1080×1080)' } },
+          { value: '16:9', label: { en: '16:9 Widescreen (1280×720)', ar: '16:9 عريض (1280×720)' } },
+          { value: '9:16', label: { en: '9:16 Reels / Shorts', ar: '9:16 ريلز / شورتس' } },
+          { value: '4:5', label: { en: '4:5 Social Portrait', ar: '4:5 بورتريه اجتماعي' } },
+        ],
       },
+      {
+        key: 'fitMode',
+        type: 'select',
+        label: { en: 'Framing Mode', ar: 'طريقة الاحتواء' },
+        options: [
+          { value: 'cover', label: { en: 'Center Crop (Fill)', ar: 'قص مركزي (ملء)' } },
+          { value: 'contain', label: { en: 'Fit with Matte Pad', ar: 'احتواء مع خلفية' } },
+        ],
+      },
+      { key: 'matteColor', type: 'text', label: { en: 'Matte Color (Hex)', ar: 'لون الإطار (Hex)' }, placeholder: '#18191B' },
+    ],
+  },
+  {
+    typeId: 'image-collage',
+    category: 'image',
+    icon: 'LayoutGrid',
+    label: { en: 'Contact Sheet Grid', ar: 'شبكة صور مجمّعة' },
+    shortDesc: {
+      en: 'Arranges a batch of images into a single labeled editorial contact sheet.',
+      ar: 'يرتّب مجموعة الصور داخل لوحة شبكية واحدة منسّقة مع أسماء الملفات.',
+    },
+    accepts: 'image',
+    hasInput: true,
+    hasOutput: true,
+    defaultConfig: { columns: 3, gap: 20, background: '#F3F2EE', showCaptions: true, outputName: 'contact-sheet.png' },
+    params: [
+      { key: 'columns', type: 'number', label: { en: 'Columns', ar: 'عدد الأعمدة' }, min: 1, max: 5, step: 1 },
+      { key: 'gap', type: 'number', label: { en: 'Grid Gap (px)', ar: 'المسافة (بكسل)' }, min: 0, max: 64, step: 4 },
+      { key: 'background', type: 'text', label: { en: 'Canvas Color', ar: 'لون الخلفية' } },
+      { key: 'showCaptions', type: 'toggle', label: { en: 'Draw Filename Captions', ar: 'كتابة أسماء الملفات' } },
+      { key: 'outputName', type: 'text', label: { en: 'Output Filename', ar: 'اسم الملف الناتج' } },
     ],
   },
   {
@@ -170,19 +201,9 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     accepts: 'image',
     hasInput: true,
     hasOutput: true,
-    defaultConfig: {
-      text: 'ByteLoom Local',
-      position: 'bottom-end',
-      opacity: 45,
-      fontSize: 28,
-    },
+    defaultConfig: { text: 'BYTELOOM LOCAL', position: 'bottom-end', opacity: 45, fontSize: 28 },
     params: [
-      {
-        key: 'text',
-        type: 'text',
-        label: { en: 'Watermark Text', ar: 'نص العلامة المائية' },
-        placeholder: '© Your Brand',
-      },
+      { key: 'text', type: 'text', label: { en: 'Watermark Text', ar: 'نص العلامة المائية' }, placeholder: '© Your Brand' },
       {
         key: 'position',
         type: 'select',
@@ -193,22 +214,8 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
           { value: 'tiled', label: { en: 'Tiled Grid', ar: 'شبكة متكررة' } },
         ],
       },
-      {
-        key: 'opacity',
-        type: 'range',
-        label: { en: 'Opacity (%)', ar: 'الشفافية (%)' },
-        min: 10,
-        max: 100,
-        step: 5,
-      },
-      {
-        key: 'fontSize',
-        type: 'number',
-        label: { en: 'Font Size (px)', ar: 'حجم الخط (بكسل)' },
-        min: 12,
-        max: 140,
-        step: 2,
-      },
+      { key: 'opacity', type: 'range', label: { en: 'Opacity (%)', ar: 'الشفافية (%)' }, min: 10, max: 100, step: 5 },
+      { key: 'fontSize', type: 'number', label: { en: 'Font Size (px)', ar: 'حجم الخط (بكسل)' }, min: 12, max: 140, step: 2 },
     ],
   },
   {
@@ -223,10 +230,7 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     accepts: 'image',
     hasInput: true,
     hasOutput: true,
-    defaultConfig: {
-      filter: 'grayscale',
-      rotate: '0',
-    },
+    defaultConfig: { filter: 'grayscale', rotate: '0' },
     params: [
       {
         key: 'filter',
@@ -253,6 +257,7 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
       },
     ],
   },
+  // --- PDF (6) ---
   {
     typeId: 'pdf-merge',
     category: 'pdf',
@@ -265,17 +270,8 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     accepts: 'pdf',
     hasInput: true,
     hasOutput: true,
-    defaultConfig: {
-      outputName: 'merged-document.pdf',
-    },
-    params: [
-      {
-        key: 'outputName',
-        type: 'text',
-        label: { en: 'Output Filename', ar: 'اسم الملف الناتج' },
-        placeholder: 'merged-document.pdf',
-      },
-    ],
+    defaultConfig: { outputName: 'merged-document.pdf' },
+    params: [{ key: 'outputName', type: 'text', label: { en: 'Output Filename', ar: 'اسم الملف الناتج' } }],
   },
   {
     typeId: 'pdf-extract',
@@ -289,21 +285,31 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     accepts: 'pdf',
     hasInput: true,
     hasOutput: true,
-    defaultConfig: {
-      pages: '1-2',
-    },
+    defaultConfig: { pages: '1-2' },
     params: [
       {
         key: 'pages',
         type: 'text',
         label: { en: 'Page Range', ar: 'نطاق الصفحات' },
-        helper: {
-          en: '1-based numbers or ranges separated by commas (e.g. 1-3, 5).',
-          ar: 'أرقام أو نطاقات تبدأ من 1 مفصولة بفاصلة مثل 1-3, 5.',
-        },
+        helper: { en: '1-based numbers or ranges (e.g. 1-3, 5).', ar: 'أرقام أو نطاقات تبدأ من 1 مثل 1-3, 5.' },
         placeholder: '1-2, 4',
       },
     ],
+  },
+  {
+    typeId: 'pdf-split-pages',
+    category: 'pdf',
+    icon: 'SplitSquareHorizontal',
+    label: { en: 'Split PDF into Pages', ar: 'تفكيك PDF لصفحات منفردة' },
+    shortDesc: {
+      en: 'Bursts multi-page PDFs into individual numbered single-page PDF files.',
+      ar: 'يفكك ملف PDF متعدد الصفحات إلى ملفات مستقلة لكل صفحة.',
+    },
+    accepts: 'pdf',
+    hasInput: true,
+    hasOutput: true,
+    defaultConfig: { maxPages: 25 },
+    params: [{ key: 'maxPages', type: 'number', label: { en: 'Max Pages to Burst', ar: 'الحد الأقصى للصفحات' }, min: 1, max: 100, step: 1 }],
   },
   {
     typeId: 'pdf-strip-meta',
@@ -317,16 +323,8 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     accepts: 'pdf',
     hasInput: true,
     hasOutput: true,
-    defaultConfig: {
-      clearDates: true,
-    },
-    params: [
-      {
-        key: 'clearDates',
-        type: 'toggle',
-        label: { en: 'Reset Timestamps to Epoch', ar: 'تصفير تواريخ الإنشاء والتعديل' },
-      },
-    ],
+    defaultConfig: { clearDates: true },
+    params: [{ key: 'clearDates', type: 'toggle', label: { en: 'Reset Timestamps to Epoch', ar: 'تصفير تواريخ الإنشاء والتعديل' } }],
   },
   {
     typeId: 'pdf-watermark',
@@ -340,25 +338,10 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     accepts: 'pdf',
     hasInput: true,
     hasOutput: true,
-    defaultConfig: {
-      text: 'CONFIDENTIAL',
-      opacity: 22,
-    },
+    defaultConfig: { text: 'CONFIDENTIAL', opacity: 22 },
     params: [
-      {
-        key: 'text',
-        type: 'text',
-        label: { en: 'Stamp Text (ASCII)', ar: 'نص الختم (إنجليزي)' },
-        placeholder: 'CONFIDENTIAL',
-      },
-      {
-        key: 'opacity',
-        type: 'range',
-        label: { en: 'Opacity (%)', ar: 'الشفافية (%)' },
-        min: 5,
-        max: 80,
-        step: 5,
-      },
+      { key: 'text', type: 'text', label: { en: 'Stamp Text (ASCII)', ar: 'نص الختم (إنجليزي)' } },
+      { key: 'opacity', type: 'range', label: { en: 'Opacity (%)', ar: 'الشفافية (%)' }, min: 5, max: 80, step: 5 },
     ],
   },
   {
@@ -373,26 +356,13 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     accepts: 'image',
     hasInput: true,
     hasOutput: true,
-    defaultConfig: {
-      outputName: 'portfolio.pdf',
-      margin: 28,
-    },
+    defaultConfig: { outputName: 'portfolio.pdf', margin: 28 },
     params: [
-      {
-        key: 'outputName',
-        type: 'text',
-        label: { en: 'Output PDF Name', ar: 'اسم ملف PDF الناتج' },
-      },
-      {
-        key: 'margin',
-        type: 'number',
-        label: { en: 'Page Margin (pt)', ar: 'هامش الصفحة (نقطة)' },
-        min: 0,
-        max: 100,
-        step: 4,
-      },
+      { key: 'outputName', type: 'text', label: { en: 'Output PDF Name', ar: 'اسم ملف PDF الناتج' } },
+      { key: 'margin', type: 'number', label: { en: 'Page Margin (pt)', ar: 'هامش الصفحة (نقطة)' }, min: 0, max: 100, step: 4 },
     ],
   },
+  // --- DATA & DIFF (5) ---
   {
     typeId: 'csv-to-json',
     category: 'data',
@@ -405,21 +375,10 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     accepts: 'data',
     hasInput: true,
     hasOutput: true,
-    defaultConfig: {
-      prettyPrint: true,
-      dynamicTyping: true,
-    },
+    defaultConfig: { prettyPrint: true, dynamicTyping: true },
     params: [
-      {
-        key: 'prettyPrint',
-        type: 'toggle',
-        label: { en: 'Pretty Print (2 spaces)', ar: 'تنسيق مقروء (مسافتان)' },
-      },
-      {
-        key: 'dynamicTyping',
-        type: 'toggle',
-        label: { en: 'Auto-Parse Numbers & Booleans', ar: 'تحويل الأرقام والقيم المنطقية تلقائياً' },
-      },
+      { key: 'prettyPrint', type: 'toggle', label: { en: 'Pretty Print (2 spaces)', ar: 'تنسيق مقروء (مسافتان)' } },
+      { key: 'dynamicTyping', type: 'toggle', label: { en: 'Auto-Parse Numbers & Booleans', ar: 'تحويل الأرقام والقيم المنطقية تلقائياً' } },
     ],
   },
   {
@@ -434,9 +393,7 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     accepts: 'data',
     hasInput: true,
     hasOutput: true,
-    defaultConfig: {
-      delimiter: ',',
-    },
+    defaultConfig: { delimiter: ',' },
     params: [
       {
         key: 'delimiter',
@@ -447,6 +404,39 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
           { value: ';', label: { en: 'Semicolon (;)', ar: 'فاصلة منقوطة (;)' } },
           { value: '\t', label: { en: 'Tab (TSV)', ar: 'مسافة جدولة (TSV)' } },
         ],
+      },
+    ],
+  },
+  {
+    typeId: 'json-format-query',
+    category: 'data',
+    icon: 'FileCode2',
+    label: { en: 'JSON Query & Sort', ar: 'استعلام وتنسيق JSON' },
+    shortDesc: {
+      en: 'Formats, minifies, sorts keys alphabetically, or extracts nested dot-paths.',
+      ar: 'ينسّق أو يضغط ملفات JSON ويرتب المفاتيح أو يستخرج مسارات محددة.',
+    },
+    accepts: 'data',
+    hasInput: true,
+    hasOutput: true,
+    defaultConfig: { mode: 'pretty', sortKeys: true, queryPath: '' },
+    params: [
+      {
+        key: 'mode',
+        type: 'select',
+        label: { en: 'Format Mode', ar: 'وضع التنسيق' },
+        options: [
+          { value: 'pretty', label: { en: 'Pretty Print', ar: 'تنسيق مقروء' } },
+          { value: 'minify', label: { en: 'Minify (Compact)', ar: 'ضغط (Minify)' } },
+        ],
+      },
+      { key: 'sortKeys', type: 'toggle', label: { en: 'Sort Object Keys Alphabetically', ar: 'ترتيب المفاتيح أبجدياً' } },
+      {
+        key: 'queryPath',
+        type: 'text',
+        label: { en: 'Extract Path (optional)', ar: 'استخراج مسار (اختياري)' },
+        helper: { en: 'Dot path, e.g. *.email or data.items', ar: 'مسار نقطي مثل *.email أو data.items' },
+        placeholder: '*.email',
       },
     ],
   },
@@ -462,36 +452,29 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     accepts: 'data',
     hasInput: true,
     hasOutput: true,
-    defaultConfig: {
-      dedupeColumn: '',
-      filterColumn: '',
-      filterContains: '',
-    },
+    defaultConfig: { dedupeColumn: '', filterColumn: '', filterContains: '' },
     params: [
-      {
-        key: 'dedupeColumn',
-        type: 'text',
-        label: { en: 'Dedupe Key Column', ar: 'عمود فحص التكرار' },
-        helper: {
-          en: 'Leave empty to deduplicate by full row match.',
-          ar: 'اتركه فارغاً لإزالة التكرار بناءً على تطابق الصف الكامل.',
-        },
-        placeholder: 'email',
-      },
-      {
-        key: 'filterColumn',
-        type: 'text',
-        label: { en: 'Filter Column (optional)', ar: 'عمود التصفية (اختياري)' },
-        placeholder: 'status',
-      },
-      {
-        key: 'filterContains',
-        type: 'text',
-        label: { en: 'Keep Rows Containing', ar: 'الاحتفاظ بالصفوف المحتوية على' },
-        placeholder: 'active',
-      },
+      { key: 'dedupeColumn', type: 'text', label: { en: 'Dedupe Key Column', ar: 'عمود فحص التكرار' }, placeholder: 'email' },
+      { key: 'filterColumn', type: 'text', label: { en: 'Filter Column (optional)', ar: 'عمود التصفية (اختياري)' }, placeholder: 'status' },
+      { key: 'filterContains', type: 'text', label: { en: 'Keep Rows Containing', ar: 'الاحتفاظ بالصفوف المحتوية على' }, placeholder: 'active' },
     ],
   },
+  {
+    typeId: 'diff-compare',
+    category: 'data',
+    icon: 'GitCompare',
+    label: { en: 'Unified Diff Compare', ar: 'مقارنة الفروقات (Diff)' },
+    shortDesc: {
+      en: 'Computes a line-by-line unified diff between two text, JSON, or CSV files.',
+      ar: 'يحسب الفروقات سطراً بسطر بين ملفي نص أو JSON أو CSV.',
+    },
+    accepts: 'text',
+    hasInput: true,
+    hasOutput: true,
+    defaultConfig: {},
+    params: [],
+  },
+  // --- PRIVACY & FORENSICS (2) ---
   {
     typeId: 'pii-redact',
     category: 'privacy',
@@ -504,13 +487,7 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     accepts: 'text',
     hasInput: true,
     hasOutput: true,
-    defaultConfig: {
-      mode: 'mask',
-      redactEmails: true,
-      redactPhones: true,
-      redactSecrets: true,
-      redactIps: true,
-    },
+    defaultConfig: { mode: 'mask', redactEmails: true, redactPhones: true, redactSecrets: true, redactIps: true },
     params: [
       {
         key: 'mode',
@@ -522,25 +499,116 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
           { value: 'token', label: { en: 'Deterministic Pseudonym', ar: 'رمز مستعار ثابت' } },
         ],
       },
+      { key: 'redactEmails', type: 'toggle', label: { en: 'Emails', ar: 'عناوين البريد الإلكتروني' } },
+      { key: 'redactPhones', type: 'toggle', label: { en: 'Phone Numbers & Cards', ar: 'أرقام الهواتف والبطاقات' } },
+      { key: 'redactSecrets', type: 'toggle', label: { en: 'API Keys & JWT Tokens', ar: 'مفاتيح API ورموز JWT' } },
+      { key: 'redactIps', type: 'toggle', label: { en: 'IPv4 Addresses', ar: 'عناوين IPv4' } },
+    ],
+  },
+  {
+    typeId: 'file-forensics',
+    category: 'privacy',
+    icon: 'ScanSearch',
+    label: { en: 'Magic-Byte Forensics', ar: 'فحص البصمة الثنائية والانتروبيا' },
+    shortDesc: {
+      en: 'Detects real binary magic bytes, spoofed extensions, Shannon entropy & SHA-256.',
+      ar: 'يكشف نوع الملف الحقيقي من البايتات، الامتدادات المزيفة، الإنتروبيا و SHA-256.',
+    },
+    accepts: 'any',
+    hasInput: true,
+    hasOutput: true,
+    defaultConfig: { keepOriginals: true },
+    params: [{ key: 'keepOriginals', type: 'toggle', label: { en: 'Pass Original Files Alongside Report', ar: 'تمرير الملفات الأصلية مع التقرير' } }],
+  },
+  // --- CRYPTO & VAULTS (5) ---
+  {
+    typeId: 'self-decrypt-html',
+    category: 'crypto',
+    icon: 'FileLock2',
+    label: { en: 'Self-Decrypting HTML Vault', ar: 'خزنة HTML ذاتية الفك' },
+    shortDesc: {
+      en: 'Seals files with AES-256-GCM inside ONE standalone offline .html file anyone can unlock.',
+      ar: 'يشفر الملفات بـ AES-256-GCM داخل ملف HTML واحد مستقل يعمل بدون إنترنت أو برامج.',
+    },
+    accepts: 'any',
+    hasInput: true,
+    hasOutput: true,
+    defaultConfig: { vaultTitle: 'Confidential Local Delivery', outputName: 'sealed-vault.html', passphrase: 'demo-vault-passphrase' },
+    params: [
+      { key: 'vaultTitle', type: 'text', label: { en: 'Vault Title', ar: 'عنوان الخزنة' } },
+      { key: 'outputName', type: 'text', label: { en: 'HTML Filename', ar: 'اسم ملف HTML' } },
       {
-        key: 'redactEmails',
-        type: 'toggle',
-        label: { en: 'Emails', ar: 'عناوين البريد الإلكتروني' },
+        key: 'passphrase',
+        type: 'password',
+        label: { en: 'Unlock Passphrase', ar: 'كلمة مرور الفك' },
+        helper: { en: 'Stripped automatically if you share the recipe link.', ar: 'تُحذف تلقائياً عند مشاركة رابط الوصفة.' },
+        sensitive: true,
+      },
+    ],
+  },
+  {
+    typeId: 'crypto-aes',
+    category: 'crypto',
+    icon: 'Lock',
+    label: { en: 'AES-256-GCM Cipher', ar: 'تشفير وفك AES-256-GCM' },
+    shortDesc: {
+      en: 'Authenticated local file encryption via PBKDF2 + WebCrypto AES-256-GCM.',
+      ar: 'تشفير محلي موثّق للملفات باستخدام PBKDF2 و AES-256-GCM.',
+    },
+    accepts: 'any',
+    hasInput: true,
+    hasOutput: true,
+    defaultConfig: { mode: 'encrypt', passphrase: 'demo-local-passphrase' },
+    params: [
+      {
+        key: 'mode',
+        type: 'select',
+        label: { en: 'Mode', ar: 'الوضع' },
+        options: [
+          { value: 'encrypt', label: { en: 'Encrypt (.blenc)', ar: 'تشفير (.blenc)' } },
+          { value: 'decrypt', label: { en: 'Decrypt (.blenc)', ar: 'فك التشفير (.blenc)' } },
+        ],
       },
       {
-        key: 'redactPhones',
-        type: 'toggle',
-        label: { en: 'Phone Numbers & Cards', ar: 'أرقام الهواتف والبطاقات' },
+        key: 'passphrase',
+        type: 'password',
+        label: { en: 'Passphrase', ar: 'كلمة المرور' },
+        helper: { en: 'Never included when sharing a recipe link.', ar: 'لا تُضمَّن أبداً عند مشاركة رابط الوصفة.' },
+        sensitive: true,
+      },
+    ],
+  },
+  {
+    typeId: 'crypto-hash',
+    category: 'crypto',
+    icon: 'Fingerprint',
+    label: { en: 'SHA Checksum', ar: 'توليد بصمة SHA' },
+    shortDesc: {
+      en: 'Computes WebCrypto SHA-256 or SHA-512 hashes and emits a checksum file.',
+      ar: 'يحسب بصمة SHA-256 أو SHA-512 ويصدر ملف تحقق رسمي.',
+    },
+    accepts: 'any',
+    hasInput: true,
+    hasOutput: true,
+    defaultConfig: { algorithm: 'SHA-256', mode: 'append-manifest' },
+    params: [
+      {
+        key: 'algorithm',
+        type: 'select',
+        label: { en: 'Hash Algorithm', ar: 'خوارزمية التجزئة' },
+        options: [
+          { value: 'SHA-256', label: { en: 'SHA-256', ar: 'SHA-256' } },
+          { value: 'SHA-512', label: { en: 'SHA-512', ar: 'SHA-512' } },
+        ],
       },
       {
-        key: 'redactSecrets',
-        type: 'toggle',
-        label: { en: 'API Keys & JWT Tokens', ar: 'مفاتيح API ورموز JWT' },
-      },
-      {
-        key: 'redactIps',
-        type: 'toggle',
-        label: { en: 'IPv4 Addresses', ar: 'عناوين IPv4' },
+        key: 'mode',
+        type: 'select',
+        label: { en: 'Output Behavior', ar: 'طريقة الإخراج' },
+        options: [
+          { value: 'append-manifest', label: { en: 'Keep Files + Add CHECKSUMS.txt', ar: 'إبقاء الملفات + إضافة CHECKSUMS.txt' } },
+          { value: 'manifest-only', label: { en: 'Emit CHECKSUMS.txt Only', ar: 'إخراج ملف CHECKSUMS.txt فقط' } },
+        ],
       },
     ],
   },
@@ -556,10 +624,7 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     accepts: 'any',
     hasInput: true,
     hasOutput: true,
-    defaultConfig: {
-      codec: 'base64',
-      direction: 'encode',
-    },
+    defaultConfig: { codec: 'base64', direction: 'encode' },
     params: [
       {
         key: 'codec',
@@ -594,113 +659,111 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     accepts: 'text',
     hasInput: true,
     hasOutput: true,
-    defaultConfig: {
-      pattern: '\\s+$',
-      replacement: '',
-      flags: 'gm',
-    },
+    defaultConfig: { pattern: '\\s+$', replacement: '', flags: 'gm' },
     params: [
-      {
-        key: 'pattern',
-        type: 'text',
-        label: { en: 'Regex Pattern', ar: 'نمط Regex' },
-        placeholder: 'foo_(\\d+)',
-      },
-      {
-        key: 'replacement',
-        type: 'text',
-        label: { en: 'Replacement', ar: 'النص البديل' },
-        placeholder: 'bar_$1',
-      },
-      {
-        key: 'flags',
-        type: 'text',
-        label: { en: 'Flags', ar: 'الأعلام (Flags)' },
-        placeholder: 'gm',
-      },
+      { key: 'pattern', type: 'text', label: { en: 'Regex Pattern', ar: 'نمط Regex' }, placeholder: 'foo_(\\d+)' },
+      { key: 'replacement', type: 'text', label: { en: 'Replacement', ar: 'النص البديل' }, placeholder: 'bar_$1' },
+      { key: 'flags', type: 'text', label: { en: 'Flags', ar: 'الأعلام (Flags)' }, placeholder: 'gm' },
     ],
   },
+  // --- AUDIO, QR & DOCS (3) ---
   {
-    typeId: 'crypto-hash',
-    category: 'crypto',
-    icon: 'Fingerprint',
-    label: { en: 'SHA Checksum', ar: 'توليد بصمة SHA' },
+    typeId: 'audio-transform',
+    category: 'media',
+    icon: 'AudioLines',
+    label: { en: 'Audio Normalize & Trim', ar: 'تنظيف وقص الصوت (WAV)' },
     shortDesc: {
-      en: 'Computes WebCrypto SHA-256 or SHA-512 hashes and emits a checksum file.',
-      ar: 'يحسب بصمة SHA-256 أو SHA-512 ويصدر ملف تحقق رسمي.',
+      en: 'Trims, peak-normalizes (-1 dB), downmixes mono & resamples audio locally to WAV.',
+      ar: 'يقص الصوت ويوازن مستواه (-1 dB) ويحوّله محلياً إلى WAV مع موجة صوتية حية.',
     },
-    accepts: 'any',
+    accepts: 'audio',
     hasInput: true,
     hasOutput: true,
-    defaultConfig: {
-      algorithm: 'SHA-256',
-      mode: 'append-manifest',
-    },
+    defaultConfig: { trimStartSec: 0, trimEndSec: 0, normalize: true, mono: true, sampleRate: 'keep' },
     params: [
+      { key: 'trimStartSec', type: 'number', label: { en: 'Trim Start (sec)', ar: 'بداية القص (ثانية)' }, min: 0, max: 3600, step: 0.1 },
+      { key: 'trimEndSec', type: 'number', label: { en: 'Trim End (0 = full)', ar: 'نهاية القص (0 = كامل)' }, min: 0, max: 3600, step: 0.1 },
+      { key: 'normalize', type: 'toggle', label: { en: 'Peak Normalize (-1 dBFS)', ar: 'موازنة الذروة (-1 dBFS)' } },
+      { key: 'mono', type: 'toggle', label: { en: 'Downmix to Mono', ar: 'دمج إلى قناة أحادية (Mono)' } },
       {
-        key: 'algorithm',
+        key: 'sampleRate',
         type: 'select',
-        label: { en: 'Hash Algorithm', ar: 'خوارزمية التجزئة' },
+        label: { en: 'Sample Rate', ar: 'معدل العينة' },
         options: [
-          { value: 'SHA-256', label: { en: 'SHA-256', ar: 'SHA-256' } },
-          { value: 'SHA-512', label: { en: 'SHA-512', ar: 'SHA-512' } },
-        ],
-      },
-      {
-        key: 'mode',
-        type: 'select',
-        label: { en: 'Output Behavior', ar: 'طريقة الإخراج' },
-        options: [
-          {
-            value: 'append-manifest',
-            label: { en: 'Keep Files + Add CHECKSUMS.txt', ar: 'إبقاء الملفات + إضافة CHECKSUMS.txt' },
-          },
-          {
-            value: 'manifest-only',
-            label: { en: 'Emit CHECKSUMS.txt Only', ar: 'إخراج ملف CHECKSUMS.txt فقط' },
-          },
+          { value: 'keep', label: { en: 'Keep Original', ar: 'الإبقاء كما هو' } },
+          { value: '16000', label: { en: '16 kHz (Voice / AI)', ar: '16 kHz (صوت / ذكاء اصطناعي)' } },
+          { value: '22050', label: { en: '22.05 kHz (Compact)', ar: '22.05 kHz (مضغوط)' } },
+          { value: '44100', label: { en: '44.1 kHz (CD Studio)', ar: '44.1 kHz (جودة استوديو)' } },
         ],
       },
     ],
   },
   {
-    typeId: 'crypto-aes',
-    category: 'crypto',
-    icon: 'Lock',
-    label: { en: 'AES-256-GCM Vault', ar: 'تشفير وفك AES-256-GCM' },
+    typeId: 'qr-generate',
+    category: 'media',
+    icon: 'QrCode',
+    label: { en: 'Batch QR Generator', ar: 'توليد رموز QR جماعياً' },
     shortDesc: {
-      en: 'Authenticated local file encryption via PBKDF2 + WebCrypto AES-256-GCM.',
-      ar: 'تشفير محلي موثّق للملفات باستخدام PBKDF2 و AES-256-GCM.',
+      en: 'Generates crisp PNG or vector SVG QR codes for every line or link in a file.',
+      ar: 'يولّد رموز QR عالية الدقة (PNG أو SVG) لكل رابط أو سطر في الملف.',
     },
-    accepts: 'any',
+    accepts: 'text',
     hasInput: true,
     hasOutput: true,
-    defaultConfig: {
-      mode: 'encrypt',
-      passphrase: 'demo-local-passphrase',
-    },
+    defaultConfig: { format: 'png', splitLines: true, errorCorrection: 'M', fgColor: '#18191B', bgColor: '#FAF9F6' },
     params: [
       {
-        key: 'mode',
+        key: 'format',
         type: 'select',
-        label: { en: 'Mode', ar: 'الوضع' },
+        label: { en: 'QR Format', ar: 'صيغة الرمز' },
         options: [
-          { value: 'encrypt', label: { en: 'Encrypt (.blenc)', ar: 'تشفير (.blenc)' } },
-          { value: 'decrypt', label: { en: 'Decrypt (.blenc)', ar: 'فك التشفير (.blenc)' } },
+          { value: 'png', label: { en: 'PNG (512×512)', ar: 'PNG (512×512)' } },
+          { value: 'svg', label: { en: 'Vector SVG', ar: 'متجهي SVG' } },
         ],
       },
+      { key: 'splitLines', type: 'toggle', label: { en: 'One QR Per Line', ar: 'رمز QR مستقل لكل سطر' } },
       {
-        key: 'passphrase',
-        type: 'password',
-        label: { en: 'Passphrase', ar: 'كلمة المرور' },
-        helper: {
-          en: 'Never included when sharing a recipe link.',
-          ar: 'لا تُضمَّن أبداً عند مشاركة رابط الوصفة.',
-        },
-        sensitive: true,
+        key: 'errorCorrection',
+        type: 'select',
+        label: { en: 'Error Correction', ar: 'مستوى تصحيح الخطأ' },
+        options: [
+          { value: 'L', label: { en: 'Low (7%)', ar: 'منخفض (7%)' } },
+          { value: 'M', label: { en: 'Medium (15%)', ar: 'متوسط (15%)' } },
+          { value: 'Q', label: { en: 'Quartile (25%)', ar: 'عالٍ (25%)' } },
+          { value: 'H', label: { en: 'High (30%)', ar: 'أقصى حماية (30%)' } },
+        ],
       },
+      { key: 'fgColor', type: 'text', label: { en: 'Module Color', ar: 'لون الرمز' } },
+      { key: 'bgColor', type: 'text', label: { en: 'Background Color', ar: 'لون الخلفية' } },
     ],
   },
+  {
+    typeId: 'markdown-to-html',
+    category: 'media',
+    icon: 'FileCode',
+    label: { en: 'Markdown to HTML Doc', ar: 'تحويل Markdown لمستند HTML' },
+    shortDesc: {
+      en: 'Compiles Markdown notes into print-ready self-contained HTML reports.',
+      ar: 'يحوّل ملفات Markdown إلى تقارير HTML مستقلة وأنيقة جاهزة للطباعة.',
+    },
+    accepts: 'text',
+    hasInput: true,
+    hasOutput: true,
+    defaultConfig: { theme: 'swiss', documentTitle: '' },
+    params: [
+      {
+        key: 'theme',
+        type: 'select',
+        label: { en: 'Document Theme', ar: 'قالب المستند' },
+        options: [
+          { value: 'swiss', label: { en: 'Swiss Paper (Light)', ar: 'ورق سويسري (فاتح)' } },
+          { value: 'graphite', label: { en: 'Graphite Editorial (Dark)', ar: 'جرافيتي (داكن)' } },
+        ],
+      },
+      { key: 'documentTitle', type: 'text', label: { en: 'Custom Title (optional)', ar: 'عنوان مخصص (اختياري)' } },
+    ],
+  },
+  // --- OUTPUT (2) ---
   {
     typeId: 'batch-rename',
     category: 'output',
@@ -713,20 +776,9 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     accepts: 'any',
     hasInput: true,
     hasOutput: true,
-    defaultConfig: {
-      pattern: '{name}_{index}.{ext}',
-      caseTransform: 'slug',
-    },
+    defaultConfig: { pattern: '{name}_{index}.{ext}', caseTransform: 'slug' },
     params: [
-      {
-        key: 'pattern',
-        type: 'text',
-        label: { en: 'Filename Template', ar: 'قالب التسمية' },
-        helper: {
-          en: 'Tokens: {name}, {index}, {date}, {ext}',
-          ar: 'المتغيرات المتاحة: {name}, {index}, {date}, {ext}',
-        },
-      },
+      { key: 'pattern', type: 'text', label: { en: 'Filename Template', ar: 'قالب التسمية' } },
       {
         key: 'caseTransform',
         type: 'select',
@@ -751,22 +803,10 @@ export const NODE_DEFINITIONS: NodeDefinition[] = [
     accepts: 'any',
     hasInput: true,
     hasOutput: false,
-    defaultConfig: {
-      bundleAsZip: true,
-      zipName: 'byteloom-output.zip',
-    },
+    defaultConfig: { bundleAsZip: true, zipName: 'byteloom-output.zip' },
     params: [
-      {
-        key: 'bundleAsZip',
-        type: 'toggle',
-        label: { en: 'Package All Files into ZIP', ar: 'تجميع كل الملفات في ملف ZIP' },
-      },
-      {
-        key: 'zipName',
-        type: 'text',
-        label: { en: 'Archive Name', ar: 'اسم الأرشيف' },
-        placeholder: 'byteloom-output.zip',
-      },
+      { key: 'bundleAsZip', type: 'toggle', label: { en: 'Package All Files into ZIP', ar: 'تجميع كل الملفات في ملف ZIP' } },
+      { key: 'zipName', type: 'text', label: { en: 'Archive Name', ar: 'اسم الأرشيف' } },
     ],
   },
 ];

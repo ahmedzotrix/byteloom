@@ -31,6 +31,22 @@ import {
   processTextRegex,
 } from './processors/cryptoProcessors';
 import { processBatchRename, processOutputExport } from './processors/outputProcessors';
+import {
+  processAudioTransform,
+  processImageCollage,
+  processImageCropPad,
+} from './processors/mediaV2Processors';
+import {
+  processMarkdownToHtml,
+  processQrGenerate,
+  processSelfDecryptHtml,
+} from './processors/studioV2Processors';
+import {
+  processDiffCompare,
+  processFileForensics,
+  processJsonFormatQuery,
+  processPdfSplitPages,
+} from './processors/forensicsV2Processors';
 
 function sumBytes(files: FileArtifact[]): number {
   return files.reduce((acc, f) => acc + f.bytes.length, 0);
@@ -106,6 +122,59 @@ export function topologicalSort(
   return order;
 }
 
+/** Auto-arranges any DAG into crisp layered columns respecting LTR or RTL flow direction. */
+export function computeAutoLayout(
+  nodes: PipelineNodeRecord[],
+  edges: PipelineEdgeRecord[],
+  rtl: boolean
+): PipelineNodeRecord[] {
+  let order: string[];
+  try {
+    order = topologicalSort(nodes, edges);
+  } catch {
+    order = nodes.map((n) => n.id);
+  }
+
+  const layerOf = new Map<string, number>();
+  const parentsOf = new Map<string, string[]>();
+  for (const n of nodes) parentsOf.set(n.id, []);
+  for (const e of edges) {
+    if (parentsOf.has(e.target)) parentsOf.get(e.target)!.push(e.source);
+  }
+
+  for (const id of order) {
+    const ps = parentsOf.get(id) ?? [];
+    const depth = ps.length === 0 ? 0 : Math.max(...ps.map((p) => (layerOf.get(p) ?? 0) + 1));
+    layerOf.set(id, depth);
+  }
+
+  const maxLayer = Math.max(0, ...Array.from(layerOf.values()));
+  const byLayer = new Map<number, string[]>();
+  for (const id of order) {
+    const l = layerOf.get(id) ?? 0;
+    if (!byLayer.has(l)) byLayer.set(l, []);
+    byLayer.get(l)!.push(id);
+  }
+
+  const colSpacing = 285;
+  const rowSpacing = 152;
+
+  return nodes.map((node) => {
+    const layer = layerOf.get(node.id) ?? 0;
+    const colList = byLayer.get(layer) ?? [node.id];
+    const rowIdx = colList.indexOf(node.id);
+    const visualCol = rtl ? maxLayer - layer : layer;
+    const yOffset = ((colList.length - 1) * rowSpacing) / 2;
+    return {
+      ...node,
+      position: {
+        x: 40 + visualCol * colSpacing,
+        y: Math.round(140 + rowIdx * rowSpacing - yOffset),
+      },
+    };
+  });
+}
+
 async function executeNode(
   node: PipelineNodeRecord,
   inputs: FileArtifact[]
@@ -117,6 +186,10 @@ async function executeNode(
       return processImageResize(inputs, node.config);
     case 'image-convert':
       return processImageConvert(inputs, node.config);
+    case 'image-crop-pad':
+      return processImageCropPad(inputs, node.config);
+    case 'image-collage':
+      return processImageCollage(inputs, node.config);
     case 'image-watermark':
       return processImageWatermark(inputs, node.config);
     case 'image-filter':
@@ -125,6 +198,8 @@ async function executeNode(
       return processPdfMerge(inputs, node.config);
     case 'pdf-extract':
       return processPdfExtract(inputs, node.config);
+    case 'pdf-split-pages':
+      return processPdfSplitPages(inputs, node.config);
     case 'pdf-strip-meta':
       return processPdfStripMeta(inputs, node.config);
     case 'pdf-watermark':
@@ -135,10 +210,16 @@ async function executeNode(
       return processCsvToJson(inputs, node.config);
     case 'json-to-csv':
       return processJsonToCsv(inputs, node.config);
+    case 'json-format-query':
+      return processJsonFormatQuery(inputs, node.config);
     case 'data-dedupe-filter':
       return processDataDedupeFilter(inputs, node.config);
+    case 'diff-compare':
+      return processDiffCompare(inputs);
     case 'pii-redact':
       return processPiiRedact(inputs, node.config);
+    case 'file-forensics':
+      return processFileForensics(inputs, node.config);
     case 'text-encode':
       return processTextEncode(inputs, node.config);
     case 'text-regex':
@@ -147,6 +228,14 @@ async function executeNode(
       return processCryptoHash(inputs, node.config);
     case 'crypto-aes':
       return processCryptoAes(inputs, node.config);
+    case 'self-decrypt-html':
+      return processSelfDecryptHtml(inputs, node.config);
+    case 'qr-generate':
+      return processQrGenerate(inputs, node.config);
+    case 'markdown-to-html':
+      return processMarkdownToHtml(inputs, node.config);
+    case 'audio-transform':
+      return processAudioTransform(inputs, node.config);
     case 'batch-rename':
       return processBatchRename(inputs, node.config);
     case 'output-export':
@@ -272,7 +361,6 @@ export async function runPipeline(
     }
   }
 
-  // Final artifacts come from output-export nodes or terminal sink nodes
   const sinkNodes = order.filter((id) => {
     const n = nodeMap.get(id)!;
     return n.typeId === 'output-export' || (outgoingEdges.get(id)?.length ?? 0) === 0;

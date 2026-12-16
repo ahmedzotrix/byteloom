@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  AudioLines,
   Check,
   Copy,
   Download,
+  ExternalLink,
   Eye,
   EyeOff,
   FileArchive,
+  FileLock2,
   FileText,
   PauseCircle,
   PlayCircle,
@@ -143,6 +146,7 @@ function TextArtifactPreview({ artifact }: { artifact: FileArtifact }) {
     const raw = new TextDecoder('utf-8', { fatal: false }).decode(artifact.bytes);
     return raw.length > 6000 ? `${raw.slice(0, 6000)}\n… (truncated preview)` : raw;
   }, [artifact]);
+  const isDiff = artifact.mimeType === 'text/x-diff' || artifact.name.endsWith('.diff');
 
   return (
     <div className="border border-[var(--border-hairline)] rounded-md overflow-hidden bg-[var(--surface-elevated)]">
@@ -158,17 +162,137 @@ function TextArtifactPreview({ artifact }: { artifact: FileArtifact }) {
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
           }}
-          className="inline-flex items-center gap-1 text-[var(--ink-primary)] hover:text-[var(--accent)] cursor-pointer"
+          className="inline-flex items-center gap-1 text-[var(--ink-primary)] hover:text-[var(--accent-text)] cursor-pointer"
+          aria-label="Copy text"
         >
           {copied ? <Check size={12} /> : <Copy size={12} />}
         </button>
       </div>
-      <pre
+      {isDiff ? (
+        <div dir="ltr" className="max-h-[240px] overflow-auto mono text-[11px] leading-relaxed">
+          {text.split('\n').map((line, i) => {
+            const bg = line.startsWith('+ ')
+              ? 'bg-[var(--diff-add-bg)] text-[var(--diff-add-ink)]'
+              : line.startsWith('- ')
+                ? 'bg-[var(--diff-del-bg)] text-[var(--diff-del-ink)]'
+                : 'text-[var(--ink-primary)]';
+            return (
+              <div key={i} className={`px-2.5 py-0.5 whitespace-pre-wrap break-all ${bg}`}>
+                {line || ' '}
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <pre
+          dir="ltr"
+          className="m-0 p-2.5 text-[11px] leading-relaxed mono text-[var(--ink-primary)] overflow-auto max-h-[240px] whitespace-pre-wrap break-words"
+        >
+          {text}
+        </pre>
+      )}
+    </div>
+  );
+}
+
+function AudioWaveformPreview({ artifact, label }: { artifact: FileArtifact; label: string }) {
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const next = URL.createObjectURL(
+      new Blob([new Uint8Array(artifact.bytes)], { type: artifact.mimeType || 'audio/wav' })
+    );
+    setAudioUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [artifact]);
+
+  const bars = useMemo(() => {
+    const raw = String(artifact.meta?.peaks || '');
+    if (!raw) return [20, 45, 72, 60, 88, 52, 34, 65, 92, 48, 30, 55];
+    return raw.split(',').map((n) => Math.max(8, Math.min(100, Number(n) || 12)));
+  }, [artifact.meta?.peaks]);
+
+  return (
+    <div className="p-3 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-elevated)] space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--ink-primary)]">
+          <AudioLines size={14} className="text-[var(--cat-media)]" aria-hidden="true" />
+          <span>{label}</span>
+        </div>
+        <span dir="ltr" className="mono text-[10.5px] text-[var(--ink-muted)]">
+          {artifact.meta?.durationSec ? `${artifact.meta.durationSec}s` : ''}
+          {artifact.meta?.sampleRate ? ` · ${artifact.meta.sampleRate} Hz` : ''}
+        </span>
+      </div>
+
+      {/* Deterministic Peak Waveform Bars */}
+      <div
         dir="ltr"
-        className="m-0 p-2.5 text-[11px] leading-relaxed mono text-[var(--ink-primary)] overflow-auto max-h-[240px] whitespace-pre-wrap break-words"
+        className="h-14 px-2 py-1.5 rounded bg-[var(--surface-subtle)] flex items-end gap-[2px]"
+        aria-hidden="true"
       >
-        {text}
-      </pre>
+        {bars.map((h, i) => (
+          <div
+            key={i}
+            className="flex-1 rounded-t-[1px] bg-[var(--cat-media)]"
+            style={{ height: `${h}%`, opacity: 0.75 + (h / 400) }}
+          />
+        ))}
+      </div>
+
+      {audioUrl && <audio controls src={audioUrl} className="w-full h-9" />}
+    </div>
+  );
+}
+
+function HtmlLivePreviewCard({
+  artifact,
+  openLabel,
+  locale,
+}: {
+  artifact: FileArtifact;
+  openLabel: string;
+  locale: Locale;
+}) {
+  const isVault = Boolean(artifact.meta?.selfDecrypting);
+  return (
+    <div className="p-3 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-elevated)] space-y-2.5">
+      <div className="flex items-start gap-2.5">
+        {isVault ? (
+          <FileLock2 size={18} className="text-[var(--accent-text)] shrink-0 mt-0.5" />
+        ) : (
+          <FileText size={18} className="text-[var(--cat-media)] shrink-0 mt-0.5" />
+        )}
+        <div className="min-w-0">
+          <div dir="ltr" className="text-[12.5px] font-semibold truncate text-[var(--ink-primary)]">
+            {artifact.name}
+          </div>
+          <div className="text-[11px] text-[var(--ink-secondary)] mt-0.5">
+            {isVault
+              ? locale === 'ar'
+                ? `خزنة مشفرة بـ AES-256-GCM تضم ${String(artifact.meta?.sealedFiles ?? 1)} ملفات — تعمل بدون إنترنت`
+                : `Offline AES-256-GCM Vault sealing ${String(artifact.meta?.sealedFiles ?? 1)} file(s)`
+              : locale === 'ar'
+                ? 'مستند HTML مستقل جاهز للطباعة والمشاركة'
+                : 'Self-contained print-ready HTML document'}
+          </div>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => {
+          const url = URL.createObjectURL(
+            new Blob([new Uint8Array(artifact.bytes)], { type: 'text/html' })
+          );
+          window.open(url, '_blank', 'noopener,noreferrer');
+          window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        }}
+        className="w-full h-8 rounded border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+      >
+        <ExternalLink size={13} aria-hidden="true" />
+        <span>{openLabel}</span>
+      </button>
     </div>
   );
 }
@@ -210,12 +334,18 @@ export function InspectorPanel({
     );
   }, [activeArtifact, sourceFiles, selectedArtifactIdx]);
 
+  const isHtmlArtifact =
+    activeArtifact &&
+    (activeArtifact.mimeType === 'text/html' || activeArtifact.name.toLowerCase().endsWith('.html'));
+
   const isTextPreviewable =
     activeArtifact &&
+    !isHtmlArtifact &&
     (activeArtifact.mimeType.startsWith('text/') ||
       activeArtifact.mimeType.includes('json') ||
       activeArtifact.mimeType.includes('csv') ||
       activeArtifact.name.endsWith('.blenc') ||
+      activeArtifact.name.endsWith('.diff') ||
       activeArtifact.name.endsWith('.txt'));
 
   return (
@@ -557,13 +687,25 @@ export function InspectorPanel({
                       ))}
                     </div>
 
-                    {/* Visual / Data Preview */}
+                    {/* Visual / Audio / HTML / Data Preview */}
                     {activeArtifact.mimeType.startsWith('image/') && (
                       <ImageComparePreview
                         beforeFile={matchedOriginal}
                         afterFile={activeArtifact}
                         beforeLabel={t.beforeLabel}
                         afterLabel={t.afterLabel}
+                      />
+                    )}
+
+                    {activeArtifact.mimeType.startsWith('audio/') && (
+                      <AudioWaveformPreview artifact={activeArtifact} label={t.audioPreviewLabel} />
+                    )}
+
+                    {isHtmlArtifact && (
+                      <HtmlLivePreviewCard
+                        artifact={activeArtifact}
+                        openLabel={t.openHtmlTab}
+                        locale={locale}
                       />
                     )}
 
